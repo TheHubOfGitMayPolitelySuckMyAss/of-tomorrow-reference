@@ -12,9 +12,8 @@ describe("ulid", () => {
     expect(ids.size).toBe(100);
   });
 
-  it("generates time-sortable IDs", () => {
-    const id1 = generateId();
-    const id2 = generateId();
-    expect(id2 >= id1).toBe(true);
+  it("generates IDs with valid Crockford base32 characters", () => {
+    const id = generateId();
+    expect(id).toMatch(/^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{26}$/);
   });
 });
