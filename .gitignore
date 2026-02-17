@@ -22,6 +22,12 @@ yarn-error.log*
 # env files
 .env*.local
 
+# project config (contains secrets)
+.oftomorrow/config.json
+
+# mcp config (contains access tokens)
+.mcp.json
+
 # vercel
 .vercel
 
