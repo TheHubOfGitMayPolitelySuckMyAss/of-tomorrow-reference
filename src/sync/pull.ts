@@ -1,0 +1,257 @@
+import { writeFileSync, mkdirSync, existsSync } from "fs";
+import { getSupabaseClient } from "../lib/supabase";
+import { getConfig } from "../lib/config";
+import { tasksPath, decisionsPath, logsDir, projectPath } from "../lib/paths";
+import type { Database } from "../lib/database.types";
+
+type Entity = Database["public"]["Tables"]["entities"]["Row"];
+type Edge = Database["public"]["Tables"]["edges"]["Row"];
+
+interface IdMap {
+  [shortId: string]: string; // short_id → id
+}
+
+/**
+ * Pull-sync: fetch task and decision entities from DB, generate markdown files.
+ * This is the bridge between the DB and the agent's markdown interface (D024).
+ */
+export async function pullSync(): Promise<void> {
+  const config = getConfig();
+  const client = getSupabaseClient();
+  const companyId = config.company_id;
+
+  console.log("[pull-sync] Starting...");
+
+  // Fetch all decision entities
+  const { data: decisions, error: decErr } = await client
+    .from("entities")
+    .select()
+    .eq("company_id", companyId)
+    .eq("template_id", "tmpl_decision")
+    .order("short_id");
+
+  if (decErr) throw new Error(`Failed to fetch decisions: ${decErr.message}`);
+
+  // Fetch all task entities
+  const { data: tasks, error: taskErr } = await client
+    .from("entities")
+    .select()
+    .eq("company_id", companyId)
+    .eq("template_id", "tmpl_task")
+    .order("short_id");
+
+  if (taskErr) throw new Error(`Failed to fetch tasks: ${taskErr.message}`);
+
+  // Fetch depends_on edges for task dependencies
+  const { data: depEdges, error: depErr } = await client
+    .from("edges")
+    .select()
+    .eq("company_id", companyId)
+    .eq("template_id", "etmpl_depends_on");
+
+  if (depErr) throw new Error(`Failed to fetch dependency edges: ${depErr.message}`);
+
+  // Fetch serves edges for task refs
+  const { data: servesEdges, error: srvErr } = await client
+    .from("edges")
+    .select()
+    .eq("company_id", companyId)
+    .eq("template_id", "etmpl_serves");
+
+  if (srvErr) throw new Error(`Failed to fetch serves edges: ${srvErr.message}`);
+
+  // Fetch constrains edges for decision refs
+  const { data: constrainsEdges, error: conErr } = await client
+    .from("edges")
+    .select()
+    .eq("company_id", companyId)
+    .eq("template_id", "etmpl_constrains");
+
+  if (conErr) throw new Error(`Failed to fetch constrains edges: ${conErr.message}`);
+
+  // Build lookup maps
+  const entityById = new Map<string, Entity>();
+  for (const d of decisions || []) entityById.set(d.id, d);
+  for (const t of tasks || []) entityById.set(t.id, t);
+
+  const depsForTask = buildDepsMap(depEdges || [], entityById);
+  const refsForTask = buildRefsMap(
+    [...(servesEdges || []), ...(constrainsEdges || [])],
+    entityById
+  );
+
+  // Generate decisions.md
+  const decisionsContent = generateDecisionsMd(decisions || []);
+  writeFileSync(decisionsPath(), decisionsContent);
+  console.log(`[pull-sync] Wrote decisions.md (${(decisions || []).length} decisions)`);
+
+  // Generate tasks.md
+  const tasksContent = generateTasksMd(tasks || [], depsForTask, refsForTask);
+  writeFileSync(tasksPath(), tasksContent);
+  console.log(`[pull-sync] Wrote tasks.md (${(tasks || []).length} tasks)`);
+
+  // Ensure .logs/ exists
+  const logs = logsDir();
+  if (!existsSync(logs)) {
+    mkdirSync(logs, { recursive: true });
+    console.log("[pull-sync] Created .logs/");
+  }
+
+  // Write id-map.json
+  const idMap: IdMap = {};
+  for (const d of decisions || []) {
+    if (d.short_id) idMap[d.short_id] = d.id;
+  }
+  for (const t of tasks || []) {
+    if (t.short_id) idMap[t.short_id] = t.id;
+  }
+  writeFileSync(projectPath("id-map.json"), JSON.stringify(idMap, null, 2));
+  console.log(`[pull-sync] Wrote id-map.json (${Object.keys(idMap).length} entries)`);
+
+  console.log("[pull-sync] Done.");
+}
+
+function buildDepsMap(
+  edges: Edge[],
+  entityById: Map<string, Entity>
+): Map<string, string[]> {
+  const deps = new Map<string, string[]>();
+  for (const edge of edges) {
+    const source = entityById.get(edge.source_id);
+    const target = entityById.get(edge.target_id);
+    if (!source?.short_id || !target?.short_id) continue;
+
+    const existing = deps.get(source.short_id) || [];
+    existing.push(target.short_id);
+    deps.set(source.short_id, existing);
+  }
+  return deps;
+}
+
+function buildRefsMap(
+  edges: Edge[],
+  entityById: Map<string, Entity>
+): Map<string, string[]> {
+  // For tasks, refs are the decisions that constrain or that the task serves
+  const refs = new Map<string, string[]>();
+  for (const edge of edges) {
+    const source = entityById.get(edge.source_id);
+    const target = entityById.get(edge.target_id);
+    if (!source?.short_id || !target?.short_id) continue;
+
+    // constrains: decision(source) → task(target) → refs include the decision
+    if (target.template_id === "tmpl_task" && source.template_id === "tmpl_decision") {
+      const existing = refs.get(target.short_id) || [];
+      existing.push(source.short_id);
+      refs.set(target.short_id, existing);
+    }
+    // serves: task(source) → decision(target) → refs include the decision
+    if (source.template_id === "tmpl_task" && target.template_id === "tmpl_decision") {
+      const existing = refs.get(source.short_id) || [];
+      existing.push(target.short_id);
+      refs.set(source.short_id, existing);
+    }
+  }
+  return refs;
+}
+
+function generateDecisionsMd(decisions: Entity[]): string {
+  const lines: string[] = ["# Decisions", "", "---", ""];
+
+  for (const d of decisions) {
+    const attrs = (d.attributes || {}) as Record<string, string>;
+    lines.push(`### ${d.short_id} — ${d.name}`);
+    lines.push("");
+    if (attrs.rationale) {
+      lines.push(`**Rationale:** ${attrs.rationale}`);
+    }
+    lines.push("");
+    lines.push("---");
+    lines.push("");
+  }
+
+  return lines.join("\n");
+}
+
+function generateTasksMd(
+  tasks: Entity[],
+  depsMap: Map<string, string[]>,
+  refsMap: Map<string, string[]>
+): string {
+  const lines: string[] = ["# Tasks", "", "---", ""];
+
+  // Group tasks by phase (inferred from short_id ranges)
+  const phases = groupByPhase(tasks);
+
+  for (const [phaseName, phaseTasks] of phases) {
+    lines.push(`## ${phaseName}`);
+    lines.push("");
+
+    for (const t of phaseTasks) {
+      const shortId = t.short_id || "???";
+      const completed = t.status === "completed";
+      const checkbox = completed ? "[x]" : "[ ]";
+
+      lines.push(`- ${checkbox} **${shortId}** — ${t.name}`);
+
+      const refs = refsMap.get(shortId);
+      if (refs && refs.length > 0) {
+        lines.push(`  - refs: ${refs.join(", ")}`);
+      }
+
+      const deps = depsMap.get(shortId);
+      if (deps && deps.length > 0) {
+        lines.push(`  - deps: ${deps.join(", ")}`);
+      }
+
+      const attrs = (t.attributes || {}) as Record<string, string>;
+      if (attrs.instructions) {
+        lines.push(`  - ${attrs.instructions}`);
+      }
+
+      lines.push("");
+    }
+
+    lines.push("---");
+    lines.push("");
+  }
+
+  return lines.join("\n");
+}
+
+function groupByPhase(
+  tasks: Entity[]
+): Array<[string, Entity[]]> {
+  const phases: Array<[string, Entity[]]> = [
+    ["Phase 0 — Setup & Configuration", []],
+    ["Phase 1 — Seed Data", []],
+    ["Phase 2 — Core Libraries", []],
+    ["Phase 3 — Sync System", []],
+    ["Phase 4 — Web UI Foundation", []],
+    ["Phase 5 — Graph & System Visualization", []],
+    ["Phase 6 — Advanced Features", []],
+  ];
+
+  for (const t of tasks) {
+    const num = parseInt((t.short_id || "T0").replace("T", ""), 10);
+    if (num <= 12) phases[0][1].push(t);
+    else if (num <= 19) phases[1][1].push(t);
+    else if (num <= 28) phases[2][1].push(t);
+    else if (num <= 32) phases[3][1].push(t);
+    else if (num <= 42) phases[4][1].push(t);
+    else if (num <= 45) phases[5][1].push(t);
+    else phases[6][1].push(t);
+  }
+
+  return phases.filter(([, tasks]) => tasks.length > 0);
+}
+
+// Run standalone
+if (process.argv[1]?.endsWith("pull.ts")) {
+  pullSync()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error("[pull-sync] Error:", err);
+      process.exit(1);
+    });
+}
