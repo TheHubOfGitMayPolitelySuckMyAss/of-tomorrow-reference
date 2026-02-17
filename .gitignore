@@ -2,6 +2,14 @@
 /node_modules
 /.pnp
 .pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
 
 # next.js
 /.next/
@@ -11,6 +19,7 @@
 /build
 
 # misc
+.DS_Store
 *.pem
 
 # debug
@@ -20,13 +29,16 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files
-.env*.local
+.env*
 
 # project config (contains secrets)
 .oftomorrow/config.json
 
 # mcp config (contains access tokens)
 .mcp.json
+
+# worktrees
+/worktrees/
 
 # vercel
 .vercel
