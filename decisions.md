@@ -1,0 +1,195 @@
+# Decisions
+
+---
+
+### D001 — Supabase Postgres as central database
+
+**Rationale:** Multiple clients (web UI, dev tool instances, Discord bot, embedded widgets) need the same data simultaneously. Supabase gives us hosted Postgres with built-in API, RLS for multi-tenant isolation, real-time subscriptions, and auth. Already proven in the v1 app-builder. Local development via Supabase CLI + Docker.
+
+---
+
+### D002 — ULID for all primary keys
+
+**Rationale:** Time-sortable without a sequence, no coordination needed between writers, human-readable timestamps embedded. Use the ulid npm package via a shared generateId() helper.
+
+---
+
+### D003 — Eight core tables: the systems framework schema
+
+**Rationale:** The entire platform is modeled with 8 tables: entity_templates, entities, edge_templates, edges, process_templates, processes, stocks_and_flows, feedback_loop_templates. Entity types, relationship types, process structures, and feedback loops are all defined in data (JSONB), not in schema. Adding a new concept is an INSERT, not a migration. See the Systems Framework document for full schema definitions.
+
+---
+
+### D004 — JSONB with schema validation for type flexibility
+
+**Rationale:** Entity templates define attribute_schema, input_schema, and output_schema as JSON Schema objects. All schemas recursively resolve to primitive types: string, number, boolean, date, url, image, video, audio, file (plus compound types array and object whose leaves must be primitives). Validation via ajv at the application layer.
+
+---
+
+### D005 — Everything is an entity, differentiated by template
+
+**Rationale:** Businesses, tasks, workers, decisions, experiments, contacts, certifications, notes — all rows in the entities table, differentiated by template_id. Any query, dashboard, or API works uniformly across all types.
+
+---
+
+### D006 — Edges as first-class connections
+
+**Rationale:** All relationships between entities live in the edges table, typed by edge_template. Dependencies, ownership, measurements, triggers, annotations — all the same structure. System topology is queryable and visualizable.
+
+---
+
+### D007 — The learning loop is hardcoded behavior, not configurable
+
+**Rationale:** Entity templates with requires_prediction = true enforce that the prediction field must be populated before status can transition to any lifecycle state marked is_executing = true. Predictions are immutable once set. NOT configurable.
+
+---
+
+### D008 — Process templates define workflows as directed step graphs
+
+**Rationale:** A process template is a reusable workflow blueprint: steps referencing entity templates, with routing logic between them (static or LLM-driven). Versioned and performance-tracked.
+
+---
+
+### D009 — LLMs drive process routing, feedback evaluation, and validation
+
+**Rationale:** Schema defines what's possible. LLMs decide what's appropriate. Applies to: process routing, feedback evaluation, semantic I/O validation, stock interpretation, task decomposition, entity creation from unstructured input. All decisions logged with reasoning.
+
+---
+
+### D010 — Feedback loops are LLM-evaluated with constrained action menus
+
+**Rationale:** Loop templates define observation triggers, natural language criteria, and constrained actions. Confidence threshold controls human escalation. Evaluations logged as loop_evaluation entities.
+
+---
+
+### D011 — Stocks and flows separated: config on entity, observations in table
+
+**Rationale:** Stock observation config (schedule, source, normal range, alerts) on entity's stock_observations attribute. Periodic observations in stocks_and_flows table. Query most recent for current state; query range for trends.
+
+---
+
+### D012 — Notes are entities with annotates edges
+
+**Rationale:** Qualitative observations as note entities connected via annotates edges. Searchable, includable in LLM evaluation context. Institutional knowledge accumulates over time.
+
+---
+
+### D013 — Experiments graduate to SOPs through confidence, never permanently
+
+**Rationale:** Process templates start is_sop = false. Consistent results raise sop_confidence. Promotion at threshold (default 0.8). Never permanent — fork, change one variable, A/B test, promote winner.
+
+---
+
+### D014 — Kill by default
+
+**Rationale:** Every experiment survives only by producing evidence. System tracks and flags low kill rates.
+
+---
+
+### D015 — Single-variable iteration at execution scale
+
+**Rationale:** When decision = 'adjust', exactly one adjusted_variable documented. System warns on multi-variable changes.
+
+---
+
+### D016 — Multi-tenant from day one with company_id on every table
+
+**Rationale:** RLS enforces isolation. Of Tomorrow is tenant #1.
+
+---
+
+### D017 — Next.js 15 App Router with server actions
+
+**Rationale:** Full-stack TypeScript. Server actions for DB access. API routes only for external integrations. Proven in v1.
+
+---
+
+### D018 — The platform is itself a business in the portfolio
+
+**Rationale:** Of Tomorrow Platform is entity #1 of type business. Its development and scaling tracked as experiments and processes within itself.
+
+---
+
+### D019 — Prediction accuracy as meta-metric
+
+**Rationale:** Track average absolute delta by month, entity template type, experiment scale. Displayed on dashboard. If not improving, the system isn't learning.
+
+---
+
+### D020 — Input/output schemas resolve recursively to primitive types
+
+**Rationale:** Every leaf property must resolve to: string, number, boolean, date, url, image, video, audio, or file. Process step validation checks structural conformance (JSON Schema) and semantic adequacy (LLM).
+
+---
+
+### D021 — Dev tool as upgradable git submodule
+
+**Rationale:** Reads .oftomorrow/config.json from parent. Decisions/tasks generated from DB. Upgrading = updating submodule. Proven in v1.
+
+---
+
+### D022 — Spawner + watcher split for agent lifecycle
+
+**Rationale:** Spawner (loop.ts) discovers eligible tasks and launches agents — fire-and-forget. Watcher (watcher.ts) handles commit, merge, sync, cleanup. Both independently restartable. Proven in v1.
+
+---
+
+### D023 — Log files are the sole completion signal
+
+**Rationale:** Push-sync reads log files for "Result: Success" — never checkboxes or UI state. Proven in v1.
+
+---
+
+### D024 — Bridge period: markdown files as agent interface
+
+**Rationale:** Pull-sync generates decisions.md and tasks.md from entities/edges. Results written back via push-sync. Markdown is an interface, not source of truth.
+
+---
+
+### D025 — Seeded defaults reproduce v1 functionality
+
+**Rationale:** Fresh install seeds 14 entity templates, 15 edge templates, 7 process templates, 5 feedback loop templates. Working system immediately.
+
+---
+
+### D026 — Decisions as hypotheses with feedback logs
+
+**Rationale:** Decision entities with statement, rationale, success_criteria, feedback_log. Status: active → challenged → revised → killed → ab_testing.
+
+---
+
+### D027 — Tasks are the universal work unit with I/O schemas
+
+**Rationale:** Every piece of work is a task entity with assignee_type, I/O schemas, required certifications. Uniform tracking.
+
+---
+
+### D028 — Skills as certifications, not roles
+
+**Rationale:** Workers have certifications at levels, not roles. Tasks require certifications at minimum levels. No role taxonomy.
+
+---
+
+### D029 — pgvector for semantic search across entities
+
+**Rationale:** vector(1536) embedding column on entities. Generate on create/update. Enables "find similar experiments," "what decisions relate to Y," richer agent context. Supabase has pgvector built in.
+
+---
+
+### D030 — Large payload storage: inline small, object storage large
+
+**Rationale:** Entity input_data/output_data < ~50KB inline JSONB. Larger payloads in Supabase Storage, referenced as {"type": "file", "url": "...", "mime_type": "..."}. Markdown preferred for large text.
+
+---
+
+### D031 — Entity history via Postgres trigger
+
+**Rationale:** Trigger on entities captures status changes and attribute diffs to entity_history. Automatic, no application code dependency.
+
+---
+
+### D032 — Dark theme by default
+
+**Rationale:** All UI uses dark theme as default. Tailwind dark mode classes as primary styling. Light mode supported but not default.
+
+---
