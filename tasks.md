@@ -168,7 +168,7 @@
   - deps: T029, T030
   - Pull-sync → find eligible → claim → create worktree → spawn Claude Code (fire-and-forget). MAX_PARALLEL, --max-tasks, --max-iterations.
 
-- [ ] **T032** — Build filesystem watcher (src/watcher.ts)
+- [x] **T032** — Build filesystem watcher (src/watcher.ts)
   - refs: D022, D023
   - deps: T030, T031
   - Poll worktrees every 30s. Success: commit + merge + push-sync + pull-sync + commit sync state + cleanup. Failed: commit + update status. LLM merge conflict resolution. Post-sync commit.
