@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Settings,
   Play,
+  BarChart3,
 } from "lucide-react"
 
 import {
@@ -31,6 +32,7 @@ const navItems = [
   { title: "Entities", href: "/entities", icon: Box },
   { title: "Processes", href: "/processes", icon: Workflow },
   { title: "Graph", href: "/graph", icon: Network },
+  { title: "Stocks", href: "/stocks", icon: BarChart3 },
   { title: "Build", href: "/build", icon: Play },
   { title: "Logs", href: "/logs", icon: ScrollText },
   { title: "Chat", href: "/chat", icon: MessageSquare },
