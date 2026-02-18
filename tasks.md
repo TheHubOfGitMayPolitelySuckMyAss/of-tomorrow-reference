@@ -197,7 +197,7 @@
   - deps: T035, T026, T027
   - Dynamic attribute rendering from template schema. File download for large payloads. Entity history timeline. Learning loop fields. Connected edges grouped by type. Note creation (note entity + annotates edge). Prediction guard on status transitions.
 
-- [ ] **T037** — Build entity creation forms with dynamic schema rendering
+- [x] **T037** — Build entity creation forms with dynamic schema rendering
   - refs: D005, D004, D020, D030
   - deps: T036, T026, T027
   - Dynamic form from template attribute_schema. Primitive type → input mapping (string→text, number→number, boolean→checkbox, date→datepicker, url→url, file types→upload). Nested objects/arrays with expandable sections. Auto-assign next short_id. Bulk creation via markdown textarea. Same forms used for process step input collection from humans.
