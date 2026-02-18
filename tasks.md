@@ -308,7 +308,7 @@
   - deps: T029
   - Pull-sync currently fetches ALL tasks/decisions by company_id with no project scoping. Fix: (1) Read project_id from config.json. (2) Look up the project entity by ID. (3) Fetch contains edges from the project entity. (4) Only include task/decision entities that are targets of those contains edges. (5) Similarly scope dependency, serves, and constrains edge queries to entities within the project. This is required before two projects (app-builder + platform) can coexist in the same company without their tasks/decisions merging into one tasks.md.
 
-- [ ] **T058** — Create project_entities and project_edges Postgres views
+- [x] **T058** — Create project_entities and project_edges Postgres views
   - refs: D036, D035
   - Apply migration to create two views: (1) project_entities — joins entities through contains edges from project-type entities, adding a project_id column. (2) project_edges — includes edges where both source and target belong to the same project, adding project_id. Handle entities that belong to multiple projects (one row per project). Verify views return correct counts for app-builder vs platform. Templates remain unscoped (company-wide).
 
