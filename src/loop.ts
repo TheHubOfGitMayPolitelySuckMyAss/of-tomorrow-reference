@@ -42,17 +42,39 @@ const spawnedAgents: SpawnedAgent[] = [];
 
 // --- Cleanup ---
 
+const SIGTERM_WAIT_MS = 5000;
+
 /**
- * Clean up all spawned agents: kill processes, remove worktrees, delete branches.
+ * Clean up all spawned agents: send SIGTERM, wait for graceful exit,
+ * then remove worktrees and delete branches.
+ *
+ * The SIGTERM wait gives child processes time to write their final log
+ * state before we remove the worktree from under them.
  */
-function cleanupAndExit(signal: string): void {
+async function cleanupAndExit(signal: string): Promise<void> {
   console.log(`\n[loop] Received ${signal}, cleaning up...`);
   const root = projectPath();
 
+  // Step 1: Send SIGTERM to all agents
   for (const agent of spawnedAgents) {
     try {
       process.kill(agent.child.pid!, "SIGTERM");
-      console.log(`[loop] Killed ${agent.shortId} (PID: ${agent.child.pid})`);
+      console.log(`[loop] Sent SIGTERM to ${agent.shortId} (PID: ${agent.child.pid})`);
+    } catch {
+      // Already exited
+    }
+  }
+
+  // Step 2: Wait for agents to exit gracefully
+  if (spawnedAgents.length > 0) {
+    console.log(`[loop] Waiting ${SIGTERM_WAIT_MS}ms for agents to exit gracefully...`);
+    await new Promise((r) => setTimeout(r, SIGTERM_WAIT_MS));
+  }
+
+  // Step 3: Force kill any remaining, then remove worktrees
+  for (const agent of spawnedAgents) {
+    try {
+      process.kill(agent.child.pid!, "SIGKILL");
     } catch {
       // Already exited
     }
@@ -447,8 +469,8 @@ export async function runLoop(options: LoopOptions = {}): Promise<void> {
   const dryRun = options.dryRun ?? false;
 
   // Set up signal handlers for clean shutdown
-  process.on("SIGINT", () => cleanupAndExit("SIGINT"));
-  process.on("SIGTERM", () => cleanupAndExit("SIGTERM"));
+  process.on("SIGINT", () => { cleanupAndExit("SIGINT"); });
+  process.on("SIGTERM", () => { cleanupAndExit("SIGTERM"); });
 
   console.log("[loop] Starting loop runner...");
   console.log(
