@@ -250,7 +250,7 @@
 
 ## Phase 6 — Advanced Features
 
-- [ ] **T046** — Build process template editor
+- [x] **T046** — Build process template editor
   - refs: D008, D013
   - deps: T038, T043
   - Visual drag-and-drop step editor. Entity template selection per step. Static and LLM routing config. I/O schema compatibility. Version management: fork, compare, promote to SOP.
