@@ -231,7 +231,7 @@
 
 ## Phase 5 — Graph & System Visualization
 
-- [ ] **T043** — Build graph visualization page
+- [x] **T043** — Build graph visualization page
   - refs: D006
   - deps: T024, T033
   - Interactive graph: entities as nodes (colored by template, sized by connections), edges styled by behavior. Filter, zoom, pan, search. Click through to detail.
