@@ -275,7 +275,7 @@
   - deps: T024
   - Fix security gaps in src/lib/supabase.ts. (1) Add company_id scoping to getEntity(), deleteEntity(), updateEntity(), deleteEdge() — all currently filter only by id, bypassing tenant isolation. (2) Add a comment/guard warning that this module uses the service role key (secret_key) and must NEVER be imported from client components. Consider splitting into supabase-server.ts (service role for sync/CLI) and supabase-client.ts (publishable key for browser). (3) Add .neq(status, newStatus) guard to status update queries to prevent duplicate trigger fires.
 
-- [ ] **T051** — Add retry logic with exponential backoff for Supabase calls
+- [x] **T051** — Add retry logic with exponential backoff for Supabase calls
   - refs: D001
   - deps: T024
   - Create src/lib/retry.ts with withRetry() wrapper. Exponential backoff (100ms base, 3 retries). Only retry on network errors (ECONNREFUSED, ECONNRESET, ETIMEDOUT, ENOTFOUND, EAI_AGAIN, fetch failed), not application errors. Wrap all Supabase calls in pull-sync and push-sync with withRetry(). Reference old app-builder src/lib/retry.ts for the proven implementation. Export for testing, add unit tests.
