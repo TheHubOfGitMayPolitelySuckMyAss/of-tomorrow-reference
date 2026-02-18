@@ -21,14 +21,37 @@ export async function pullSync(): Promise<void> {
   const client = getSupabaseClient();
   const companyId = config.company_id;
 
+  const projectId = config.project_id;
+
   console.log("[pull-sync] Starting...");
+  console.log(`[pull-sync] Scoping to project: ${projectId}`);
 
   const retryOpts = { onRetry: (err: unknown, attempt: number) => {
     console.log(`[pull-sync] Retry attempt ${attempt} after error: ${err}`);
   }};
 
-  // Fetch all decision entities (paginated — Supabase caps at 1000 rows)
-  const decisions = await withRetry(
+  // Fetch contains edges from the project entity to get scoped entity IDs (D035)
+  const containsEdges = await withRetry(
+    () => paginatedQuery(() =>
+      client
+        .from("edges")
+        .select("target_id")
+        .eq("company_id", companyId)
+        .eq("template_id", "etmpl_contains")
+        .eq("source_id", projectId)
+    ),
+    retryOpts,
+  );
+
+  const projectEntityIds = new Set(containsEdges.map((e) => e.target_id));
+  console.log(`[pull-sync] Found ${projectEntityIds.size} entities in project`);
+
+  if (projectEntityIds.size === 0) {
+    console.warn("[pull-sync] No entities found for project. Check project_id in config and contains edges.");
+  }
+
+  // Fetch decision entities scoped to this project (paginated)
+  const allDecisions = await withRetry(
     () => paginatedQuery(() =>
       client
         .from("entities")
@@ -39,9 +62,10 @@ export async function pullSync(): Promise<void> {
     ),
     retryOpts,
   );
+  const decisions = allDecisions.filter((d) => projectEntityIds.has(d.id));
 
-  // Fetch all task entities (paginated)
-  const tasks = await withRetry(
+  // Fetch task entities scoped to this project (paginated)
+  const allTasks = await withRetry(
     () => paginatedQuery(() =>
       client
         .from("entities")
@@ -52,9 +76,15 @@ export async function pullSync(): Promise<void> {
     ),
     retryOpts,
   );
+  const tasks = allTasks.filter((t) => projectEntityIds.has(t.id));
 
-  // Fetch depends_on edges for task dependencies (paginated)
-  const depEdges = await withRetry(
+  // Build set of all entity IDs in this project (tasks + decisions) for edge filtering
+  const scopedEntityIds = new Set<string>();
+  for (const d of decisions) scopedEntityIds.add(d.id);
+  for (const t of tasks) scopedEntityIds.add(t.id);
+
+  // Fetch depends_on edges, filtered to project entities (paginated)
+  const allDepEdges = await withRetry(
     () => paginatedQuery(() =>
       client
         .from("edges")
@@ -64,9 +94,12 @@ export async function pullSync(): Promise<void> {
     ),
     retryOpts,
   );
+  const depEdges = allDepEdges.filter(
+    (e) => scopedEntityIds.has(e.source_id) && scopedEntityIds.has(e.target_id)
+  );
 
-  // Fetch serves edges for task refs (paginated)
-  const servesEdges = await withRetry(
+  // Fetch serves edges, filtered to project entities (paginated)
+  const allServesEdges = await withRetry(
     () => paginatedQuery(() =>
       client
         .from("edges")
@@ -76,9 +109,12 @@ export async function pullSync(): Promise<void> {
     ),
     retryOpts,
   );
+  const servesEdges = allServesEdges.filter(
+    (e) => scopedEntityIds.has(e.source_id) && scopedEntityIds.has(e.target_id)
+  );
 
-  // Fetch constrains edges for decision refs (paginated)
-  const constrainsEdges = await withRetry(
+  // Fetch constrains edges, filtered to project entities (paginated)
+  const allConstrainsEdges = await withRetry(
     () => paginatedQuery(() =>
       client
         .from("edges")
@@ -87,6 +123,9 @@ export async function pullSync(): Promise<void> {
         .eq("template_id", "etmpl_constrains")
     ),
     retryOpts,
+  );
+  const constrainsEdges = allConstrainsEdges.filter(
+    (e) => scopedEntityIds.has(e.source_id) && scopedEntityIds.has(e.target_id)
   );
 
   // Build lookup maps

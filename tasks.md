@@ -261,7 +261,7 @@
   - JSON Schema visual builder for attribute/input/output schemas. Primitive type dropdown. Lifecycle state editor. Form preview.
 
 - [x] **T048** — LLM-based merge conflict resolution in watcher
-  - refs: D022, D033
+  - refs: D022
   - deps: T032
   - Replace the naive theirs-wins conflict resolution in watcher.ts with LLM-based resolution using Claude Code. Reference the old app-builder implementation at ../app-builder/src/watcher.ts. Key steps: (1) Detect conflicts via git status --porcelain (UU/AA/DD/DU/UD markers). (2) Read full conflicted file contents with conflict markers. (3) Read the task log file for context on what the branch was doing. (4) Spawn claude with -p prompt explaining both sides of each conflict, the task context, and instructions to edit files only (no git commands). Use --max-turns 10 and --dangerously-skip-permissions. (5) Validate resolution: check no conflict markers remain, run tsc --noEmit. (6) If valid, git add -A and commit. (7) If invalid, git merge --abort and leave worktree intact for manual resolution. (8) Create safety branch pre-resolve-{taskId} before attempting, delete on success. (9) Controllable via WATCHER_AUTO_RESOLVE env var (default true). Export parseConflictedFiles and isAutoResolveEnabled for testing.
 
@@ -281,7 +281,7 @@
   - Create src/lib/retry.ts with withRetry() wrapper. Exponential backoff (100ms base, 3 retries). Only retry on network errors (ECONNREFUSED, ECONNRESET, ETIMEDOUT, ENOTFOUND, EAI_AGAIN, fetch failed), not application errors. Wrap all Supabase calls in pull-sync and push-sync with withRetry(). Reference old app-builder src/lib/retry.ts for the proven implementation. Export for testing, add unit tests.
 
 - [x] **T052** — Add loop safety: max-attempts, task claiming, push-sync mutex
-  - refs: D022, D033
+  - refs: D022
   - deps: T031, T030
   - Three related safety improvements for the loop/sync system: (1) Max-attempts enforcement in loop.ts — before spawning, count attempts in the task log file. If >= MAX_ATTEMPTS (default 3), auto-fail the task in DB and skip. (2) Task claiming with optimistic locking — add claimTask() to supabase.ts that sets status=in_progress with a .neq(status, in_progress) guard, preventing double-claiming. Check claim succeeded before creating worktree. (3) Push-sync mutex — add in-memory lock to prevent concurrent push-sync runs. If locked, skip and log. Reference old app-builder for all three patterns.
 
@@ -302,5 +302,10 @@
   - refs: D001
   - deps: T029
   - Supabase returns max 1000 rows by default. Pull-sync queries for tasks, decisions, and edges have no .limit() or pagination. If a company exceeds 1000 of any type, data is silently truncated. Add pagination loop to all pull-sync queries — fetch in batches of 1000 using .range(from, to) until no more rows returned. Also applies to push-sync entity lookups and any other unbounded queries in supabase.ts helpers.
+
+- [ ] **T057** — Scope pull-sync by project_id via contains edges
+  - refs: D035
+  - deps: T029
+  - Pull-sync currently fetches ALL tasks/decisions by company_id with no project scoping. Fix: (1) Read project_id from config.json. (2) Look up the project entity by ID. (3) Fetch contains edges from the project entity. (4) Only include task/decision entities that are targets of those contains edges. (5) Similarly scope dependency, serves, and constrains edge queries to entities within the project. This is required before two projects (app-builder + platform) can coexist in the same company without their tasks/decisions merging into one tasks.md.
 
 ---

@@ -194,14 +194,8 @@
 
 ---
 
-### D033 — Continuous loop pattern with 5s delay
+### D035 — Short IDs are unique per project, not globally
 
-**Rationale:** Infinite loop with sleep keeps the parent process alive, so piped agent output streams naturally and SIGINT cleanup works. No separate wait-for-agents polling needed. --max-iterations is optional for testing only.
-
----
-
-### D034 — Default agent model is claude-opus-4-6
-
-**Rationale:** Opus produces higher quality work on complex tasks. Model is overridable via --model flag for cost control or testing with other models.
+**Rationale:** Multiple projects under the same company need independent task/decision numbering. Since project membership is determined by contains edges (not a column on entities), a DB-level compound unique is not possible. Pull-sync scopes by project_id from config, ensuring each project sees only its own entities.
 
 ---
