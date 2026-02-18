@@ -199,3 +199,9 @@
 **Rationale:** Multiple projects under the same company need independent task/decision numbering. Since project membership is determined by contains edges (not a column on entities), a DB-level compound unique is not possible. Pull-sync scopes by project_id from config, ensuring each project sees only its own entities.
 
 ---
+
+### D036 — Postgres views for project-scoped data access
+
+**Rationale:** Multiple projects share the same Supabase instance and company_id. Without project scoping, the app-builder UI shows platform entities and vice versa. Views handle the join once at the DB layer — performant, consistent, and no risk of missing a filter in application code. RLS with per-user project access will be layered on top when worker access control is needed.
+
+---

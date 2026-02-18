@@ -308,4 +308,13 @@
   - deps: T029
   - Pull-sync currently fetches ALL tasks/decisions by company_id with no project scoping. Fix: (1) Read project_id from config.json. (2) Look up the project entity by ID. (3) Fetch contains edges from the project entity. (4) Only include task/decision entities that are targets of those contains edges. (5) Similarly scope dependency, serves, and constrains edge queries to entities within the project. This is required before two projects (app-builder + platform) can coexist in the same company without their tasks/decisions merging into one tasks.md.
 
+- [ ] **T058** — Create project_entities and project_edges Postgres views
+  - refs: D036, D035
+  - Apply migration to create two views: (1) project_entities — joins entities through contains edges from project-type entities, adding a project_id column. (2) project_edges — includes edges where both source and target belong to the same project, adding project_id. Handle entities that belong to multiple projects (one row per project). Verify views return correct counts for app-builder vs platform. Templates remain unscoped (company-wide).
+
+- [ ] **T059** — Update Supabase helpers and UI server actions to use project-scoped views
+  - refs: D036
+  - deps: T058
+  - Update src/lib/supabase.ts helpers (listEntities, getEdgesForEntity, listAllEdges) to query from project_entities/project_edges views with .eq(project_id, config.project_id). Update all server actions in src/app/ that query entities or edges directly: dashboard/actions.ts, entities/actions.ts, entities/[id]/actions.ts, graph/actions.ts, processes/actions.ts, stocks/actions.ts, feedback-loops/actions.ts, entities/new/actions.ts. Update real-time subscriptions to include project scoping. Verify all pages show only current project data.
+
 ---
