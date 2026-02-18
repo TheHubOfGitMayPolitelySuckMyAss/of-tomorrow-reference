@@ -107,9 +107,9 @@ export async function pollWorktrees(): Promise<void> {
 /**
  * Inspect a worktree directory to determine its status.
  */
-export function getWorktreeStatus(worktreePath: string, dirName: string): WorktreeStatus {
+export function getWorktreeStatus(worktreePath: string, dirName: string, branch?: string): WorktreeStatus {
   const taskId = dirName.toUpperCase(); // t032 → T032
-  const branch = `task/${dirName}`;
+  const effectiveBranch = branch || `task/${dirName}`;
 
   // Find log file in the worktree's .logs/
   const wtLogsDir = resolve(worktreePath, ".logs");
@@ -135,7 +135,7 @@ export function getWorktreeStatus(worktreePath: string, dirName: string): Worktr
     result = "in_progress";
   }
 
-  return { taskId, path: worktreePath, branch, result, logFile };
+  return { taskId, path: worktreePath, branch: effectiveBranch, result, logFile };
 }
 
 /**
@@ -691,6 +691,110 @@ function cleanupWorktree(wtPath: string, branch: string, mainRoot: string): void
 }
 
 export { parseLogResult };
+
+// ── Worktree list parsing ─────────────────────────────────────
+
+export interface TaskWorktree {
+  path: string;
+  branch: string;
+  shortId: string;
+}
+
+/**
+ * Parse `git worktree list --porcelain` output into TaskWorktree entries.
+ * Only includes worktrees on task/* branches.
+ */
+export function parseWorktreeList(output: string): TaskWorktree[] {
+  if (!output.trim()) return [];
+
+  const results: TaskWorktree[] = [];
+  const blocks = output.split("\n\n").filter((b) => b.trim());
+
+  for (const block of blocks) {
+    const lines = block.split("\n");
+    let path = "";
+    let branch = "";
+
+    for (const line of lines) {
+      if (line.startsWith("worktree ")) {
+        path = line.slice("worktree ".length);
+      } else if (line.startsWith("branch refs/heads/")) {
+        branch = line.slice("branch refs/heads/".length);
+      }
+    }
+
+    // Only include task/* branches
+    const match = branch.match(/^task\/(.+)$/);
+    if (match) {
+      results.push({
+        path,
+        branch,
+        shortId: match[1].toUpperCase(),
+      });
+    }
+  }
+
+  return results;
+}
+
+// ── Stale code detection ──────────────────────────────────────
+
+export const WATCHED_SOURCE_FILES = [
+  "src/watcher.ts",
+  "src/loop.ts",
+  "src/sync/push.ts",
+  "src/sync/pull.ts",
+  "src/lib/supabase.ts",
+  "src/lib/config.ts",
+  "src/lib/paths.ts",
+  "src/lib/ulid.ts",
+];
+
+/**
+ * Snapshot mtimes of watched source files that exist at basePath.
+ */
+export function snapshotSourceMtimes(basePath: string): Record<string, number> {
+  const snapshot: Record<string, number> = {};
+  for (const file of WATCHED_SOURCE_FILES) {
+    const full = resolve(basePath, file);
+    if (existsSync(full)) {
+      snapshot[file] = statSync(full).mtimeMs;
+    }
+  }
+  return snapshot;
+}
+
+/**
+ * Detect source files whose mtime changed since the given snapshot.
+ */
+export function detectStaleSourceFiles(
+  basePath: string,
+  snapshot: Record<string, number>
+): string[] {
+  const changed: string[] = [];
+  for (const file of WATCHED_SOURCE_FILES) {
+    const full = resolve(basePath, file);
+    if (!existsSync(full)) continue;
+    const currentMtime = statSync(full).mtimeMs;
+    const previousMtime = snapshot[file];
+    if (previousMtime !== undefined && currentMtime !== previousMtime) {
+      changed.push(file);
+    }
+  }
+  return changed;
+}
+
+/**
+ * Print a warning about stale source files that changed while the watcher was running.
+ */
+export function printStaleCodeWarning(files: string[]): void {
+  if (files.length === 0) return;
+  console.warn(`[watcher] WARNING: ${files.length} source file(s) changed while watcher is running:`);
+  for (const file of files) {
+    console.warn(`[watcher]   - ${file}`);
+  }
+  console.warn("[watcher] Restart the watcher to pick up these changes.");
+}
 
 // CLI entry point
 if (process.argv[1]?.endsWith("watcher.ts")) {
