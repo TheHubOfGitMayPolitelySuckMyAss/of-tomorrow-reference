@@ -257,3 +257,14 @@ export async function listEdgeTemplates(): Promise<EdgeTemplate[]> {
   if (error) throw new Error(`listEdgeTemplates failed: ${error.message}`);
   return data || [];
 }
+
+export async function listAllEdges(): Promise<Edge[]> {
+  const client = getSupabaseClient();
+  const { data, error } = await client
+    .from("edges")
+    .select()
+    .eq("company_id", companyId());
+
+  if (error) throw new Error(`listAllEdges failed: ${error.message}`);
+  return data || [];
+}
