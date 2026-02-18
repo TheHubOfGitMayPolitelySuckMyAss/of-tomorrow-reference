@@ -1,3 +1,10 @@
+/**
+ * WARNING: This module uses the service role key (secret_key) which bypasses RLS.
+ * It must NEVER be imported from client components — only from server actions,
+ * API routes, and CLI scripts (sync, loop, watcher).
+ *
+ * All queries include company_id scoping as a defense-in-depth measure.
+ */
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { getConfig } from "./config";
 import { generateId } from "./ulid";
@@ -63,6 +70,7 @@ export async function getEntity(id: string): Promise<Entity | null> {
     .from("entities")
     .select()
     .eq("id", id)
+    .eq("company_id", companyId())
     .single();
 
   if (error?.code === "PGRST116") return null;
@@ -120,15 +128,27 @@ export async function updateEntity(
   updates: EntityUpdate
 ): Promise<Entity> {
   const client = getSupabaseClient();
-  const { data, error } = await client
+  let query = client
     .from("entities")
     .update({
       ...updates,
       updated_at: Date.now(),
     })
     .eq("id", id)
-    .select()
-    .single();
+    .eq("company_id", companyId());
+
+  // Prevent duplicate trigger fires when status hasn't actually changed
+  if (updates.status) {
+    query = query.neq("status", updates.status);
+  }
+
+  const { data, error } = await query.select().single();
+
+  // PGRST116 = no rows returned — status was already the target value
+  if (updates.status && error?.code === "PGRST116") {
+    const existing = await getEntity(id);
+    if (existing) return existing;
+  }
 
   if (error) throw new Error(`updateEntity failed: ${error.message}`);
   return data;
@@ -136,7 +156,11 @@ export async function updateEntity(
 
 export async function deleteEntity(id: string): Promise<void> {
   const client = getSupabaseClient();
-  const { error } = await client.from("entities").delete().eq("id", id);
+  const { error } = await client
+    .from("entities")
+    .delete()
+    .eq("id", id)
+    .eq("company_id", companyId());
   if (error) throw new Error(`deleteEntity failed: ${error.message}`);
 }
 
@@ -167,12 +191,14 @@ export async function getEdgesForEntity(
   direction: "source" | "target" | "both" = "both"
 ): Promise<Edge[]> {
   const client = getSupabaseClient();
+  const cid = companyId();
 
   if (direction === "source") {
     const { data, error } = await client
       .from("edges")
       .select()
-      .eq("source_id", entityId);
+      .eq("source_id", entityId)
+      .eq("company_id", cid);
     if (error) throw new Error(`getEdgesForEntity failed: ${error.message}`);
     return data || [];
   }
@@ -181,15 +207,16 @@ export async function getEdgesForEntity(
     const { data, error } = await client
       .from("edges")
       .select()
-      .eq("target_id", entityId);
+      .eq("target_id", entityId)
+      .eq("company_id", cid);
     if (error) throw new Error(`getEdgesForEntity failed: ${error.message}`);
     return data || [];
   }
 
   // both directions
   const [sourceResult, targetResult] = await Promise.all([
-    client.from("edges").select().eq("source_id", entityId),
-    client.from("edges").select().eq("target_id", entityId),
+    client.from("edges").select().eq("source_id", entityId).eq("company_id", cid),
+    client.from("edges").select().eq("target_id", entityId).eq("company_id", cid),
   ]);
 
   if (sourceResult.error)
@@ -202,7 +229,11 @@ export async function getEdgesForEntity(
 
 export async function deleteEdge(id: string): Promise<void> {
   const client = getSupabaseClient();
-  const { error } = await client.from("edges").delete().eq("id", id);
+  const { error } = await client
+    .from("edges")
+    .delete()
+    .eq("id", id)
+    .eq("company_id", companyId());
   if (error) throw new Error(`deleteEdge failed: ${error.message}`);
 }
 
@@ -214,6 +245,7 @@ export async function getEntityTemplate(id: string): Promise<EntityTemplate | nu
     .from("entity_templates")
     .select()
     .eq("id", id)
+    .eq("company_id", companyId())
     .single();
 
   if (error?.code === "PGRST116") return null;
@@ -239,6 +271,7 @@ export async function getEdgeTemplate(id: string): Promise<EdgeTemplate | null> 
     .from("edge_templates")
     .select()
     .eq("id", id)
+    .eq("company_id", companyId())
     .single();
 
   if (error?.code === "PGRST116") return null;
