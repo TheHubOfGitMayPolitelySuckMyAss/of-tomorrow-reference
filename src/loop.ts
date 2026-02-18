@@ -367,6 +367,17 @@ export async function runLoop(options: LoopOptions = {}): Promise<void> {
   console.log("[loop] Running initial pull-sync...");
   await pullSync();
 
+  // Commit sync files so worktrees branch from a clean HEAD
+  try {
+    execSync(
+      'git add tasks.md decisions.md id-map.json && git diff --cached --quiet || git commit -m "Sync state from pull-sync"',
+      { cwd: projectPath(), stdio: "pipe" }
+    );
+    console.log("[loop] Committed sync state to main");
+  } catch {
+    // Nothing to commit or not a git repo
+  }
+
   let totalSpawned = 0;
   let iteration = 0;
 
