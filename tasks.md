@@ -182,7 +182,7 @@
   - deps: T020
   - Dark theme default. Sidebar: Dashboard, Entities, Processes, Graph, Logs, Chat, Settings. Collapsible on mobile. Active route highlighting.
 
-- [ ] **T034** — Build Settings page
+- [x] **T034** — Build Settings page
   - refs: D001, D021
   - deps: T024, T033
   - Supabase connection testing, company/project selection, PROJECT_ROOT config, project initialization, sync health.
