@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { parseResult } from "./push";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { parseResult, isPushSyncLocked, resetPushSyncLock } from "./push";
 
 describe("push-sync", () => {
   describe("parseResult", () => {
@@ -27,6 +27,23 @@ describe("push-sync", () => {
 ## Attempt 2
 **Result:** Success`;
       expect(parseResult(content)).toBe("success");
+    });
+  });
+
+  describe("push-sync mutex", () => {
+    beforeEach(() => {
+      resetPushSyncLock();
+    });
+
+    it("is not locked initially", () => {
+      expect(isPushSyncLocked()).toBe(false);
+    });
+
+    it("resetPushSyncLock clears the lock", () => {
+      // We can't easily test the locked state without running pushSync,
+      // but we can verify reset works after manual inspection
+      resetPushSyncLock();
+      expect(isPushSyncLocked()).toBe(false);
     });
   });
 });

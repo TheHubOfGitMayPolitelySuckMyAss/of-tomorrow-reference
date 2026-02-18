@@ -1,13 +1,16 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "fs";
 import { execSync, spawn, ChildProcess } from "child_process";
+import { resolve } from "path";
 import { pullSync } from "./sync/pull";
-import { tasksPath, worktreesDir, projectPath } from "./lib/paths";
+import { tasksPath, worktreesDir, projectPath, logsDir } from "./lib/paths";
+import { claimTask } from "./lib/supabase";
 
 // --- Constants ---
 
 const LOOP_DELAY_MS = 5000;
 const DEFAULT_MAX_PARALLEL = 5;
 const DEFAULT_MODEL = "claude-opus-4-6";
+const MAX_ATTEMPTS = 3;
 
 // --- Types ---
 
@@ -106,6 +109,44 @@ function getActiveWorktreeTaskIds(): Set<string> {
   return new Set(entries.map((e) => e.toUpperCase()));
 }
 
+// --- Log file helpers ---
+
+/**
+ * Count the number of attempt headers (## Attempt N) in a log file.
+ * Used to enforce MAX_ATTEMPTS before spawning.
+ */
+export function countLogAttempts(logContent: string): number {
+  const matches = logContent.match(/^## Attempt \d+/gm);
+  return matches ? matches.length : 0;
+}
+
+/**
+ * Find the log file for a given task short_id in the .logs/ directory.
+ * Returns the full path if found, null otherwise.
+ */
+export function findLogFile(logsDirPath: string, shortId: string): string | null {
+  if (!existsSync(logsDirPath)) return null;
+  const files = readdirSync(logsDirPath);
+  const match = files.find(
+    (f) => f.startsWith(`${shortId}-`) && f.endsWith(".md")
+  );
+  return match ? resolve(logsDirPath, match) : null;
+}
+
+/**
+ * Load the id-map.json that maps short_ids to entity ULIDs.
+ * Returns empty object if not found.
+ */
+function loadIdMap(): Record<string, string> {
+  const path = projectPath("id-map.json");
+  if (!existsSync(path)) return {};
+  try {
+    return JSON.parse(readFileSync(path, "utf-8"));
+  } catch {
+    return {};
+  }
+}
+
 // --- Task parsing ---
 
 /**
@@ -168,13 +209,64 @@ function findEligibleTasks(tasks: TaskEntry[]): TaskEntry[] {
 /**
  * Create a worktree and spawn a Claude Code agent for a task.
  * Fire-and-forget per D022 — the watcher handles post-agent lifecycle.
+ *
+ * Returns true if the agent was spawned, false if skipped (max attempts
+ * reached or claim failed).
  */
-function spawnAgent(task: TaskEntry, model: string): void {
-  const worktreeBase = worktreesDir();
-  const branchName = `task/${task.shortId.toLowerCase()}`;
-  const worktreePath = `${worktreeBase}/${task.shortId.toLowerCase()}`;
+async function spawnAgent(task: TaskEntry, model: string): Promise<boolean> {
+  const shortId = task.shortId;
 
-  console.log(`[loop] Creating worktree for ${task.shortId} at ${worktreePath}...`);
+  // --- Max-attempts check ---
+  const logsDirPath = logsDir();
+  const existingLogPath = findLogFile(logsDirPath, shortId);
+  if (existingLogPath) {
+    const logContent = readFileSync(existingLogPath, "utf-8");
+    const attemptCount = countLogAttempts(logContent);
+    if (attemptCount >= MAX_ATTEMPTS) {
+      console.log(
+        `[loop] ${shortId}: reached MAX_ATTEMPTS (${attemptCount}/${MAX_ATTEMPTS}) — auto-failing`
+      );
+      // Auto-fail in DB if we have a mapping
+      const idMap = loadIdMap();
+      const entityId = idMap[shortId];
+      if (entityId) {
+        try {
+          const { updateEntity } = await import("./lib/supabase");
+          await updateEntity(entityId, { status: "failed" });
+          console.log(`[loop] ${shortId}: marked as failed in DB`);
+        } catch (err) {
+          console.error(`[loop] ${shortId}: failed to update DB status: ${err}`);
+        }
+      }
+      return false;
+    }
+  }
+
+  // --- Task claiming (optimistic locking) ---
+  const idMap = loadIdMap();
+  const entityId = idMap[shortId];
+  if (entityId) {
+    try {
+      const { claimed } = await claimTask(entityId);
+      if (!claimed) {
+        console.log(
+          `[loop] ${shortId}: could not claim — already in progress or completed`
+        );
+        return false;
+      }
+      console.log(`[loop] ${shortId}: claimed`);
+    } catch (err) {
+      console.error(`[loop] ${shortId}: claim error: ${err}`);
+      return false;
+    }
+  }
+
+  // --- Create worktree ---
+  const worktreeBase = worktreesDir();
+  const branchName = `task/${shortId.toLowerCase()}`;
+  const worktreePath = `${worktreeBase}/${shortId.toLowerCase()}`;
+
+  console.log(`[loop] Creating worktree for ${shortId} at ${worktreePath}...`);
 
   try {
     execSync(`mkdir -p "${worktreeBase}"`, { stdio: "pipe" });
@@ -193,18 +285,19 @@ function spawnAgent(task: TaskEntry, model: string): void {
     }
   }
 
-  console.log(`[loop] Spawning agent for ${task.shortId} — ${task.name}`);
+  // --- Spawn agent ---
+  console.log(`[loop] Spawning agent for ${shortId} — ${task.name}`);
 
   const { CLAUDECODE: _, ...restEnv } = process.env;
-  const env = { ...restEnv, TASK: task.shortId, PROJECT_ROOT: worktreePath };
+  const env = { ...restEnv, TASK: shortId, PROJECT_ROOT: worktreePath };
 
   const child = spawn(
     "claude",
     [
       "-p",
-      `You are working on task ${task.shortId}: ${task.name}. ` +
+      `You are working on task ${shortId}: ${task.name}. ` +
         `Read AGENTS.md for instructions. Your worktree is at ${worktreePath}. ` +
-        `Create a log file at .logs/${task.shortId}-*.md before starting.`,
+        `Create a log file at .logs/${shortId}-*.md before starting.`,
       "--model", model,
       "--verbose",
       "--dangerously-skip-permissions",
@@ -220,27 +313,28 @@ function spawnAgent(task: TaskEntry, model: string): void {
   );
 
   child.stdout!.on("data", (data: Buffer) => {
-    process.stdout.write(`[${task.shortId}] ${data.toString()}`);
+    process.stdout.write(`[${shortId}] ${data.toString()}`);
   });
 
   child.stderr!.on("data", (data: Buffer) => {
-    process.stderr.write(`[${task.shortId}] ${data.toString()}`);
+    process.stderr.write(`[${shortId}] ${data.toString()}`);
   });
 
   child.on("close", (code) => {
-    console.log(`[loop] Agent for ${task.shortId} exited with code ${code}`);
-    const idx = spawnedAgents.findIndex((a) => a.shortId === task.shortId);
+    console.log(`[loop] Agent for ${shortId} exited with code ${code}`);
+    const idx = spawnedAgents.findIndex((a) => a.shortId === shortId);
     if (idx !== -1) spawnedAgents.splice(idx, 1);
   });
 
   child.on("error", (err) => {
-    console.error(`[loop] Agent for ${task.shortId} spawn error: ${err.message}`);
+    console.error(`[loop] Agent for ${shortId} spawn error: ${err.message}`);
   });
 
   child.unref();
 
-  spawnedAgents.push({ child, shortId: task.shortId, worktreePath, branchName });
-  console.log(`[loop] Agent spawned for ${task.shortId} (PID: ${child.pid})`);
+  spawnedAgents.push({ child, shortId, worktreePath, branchName });
+  console.log(`[loop] Agent spawned for ${shortId} (PID: ${child.pid})`);
+  return true;
 }
 
 // --- Iteration planning ---
@@ -284,13 +378,13 @@ function computeSpawnPlan(
 /**
  * Run one iteration of the loop. Returns true to keep looping, false to stop.
  */
-function runIteration(
+async function runIteration(
   maxParallel: number,
   maxTasks: number,
   totalSpawned: number,
   model: string,
   dryRun: boolean
-): { shouldContinue: boolean; spawned: number } {
+): Promise<{ shouldContinue: boolean; spawned: number }> {
   const tasks = parseTasksMd();
   const activeTaskIds = getActiveWorktreeTaskIds();
   const eligible = findEligibleTasks(tasks).filter(
@@ -324,8 +418,8 @@ function runIteration(
     }
 
     try {
-      spawnAgent(task, model);
-      spawned++;
+      const didSpawn = await spawnAgent(task, model);
+      if (didSpawn) spawned++;
     } catch (err) {
       console.error(`[loop] Failed to spawn ${task.shortId}: ${err}`);
     }
@@ -388,7 +482,7 @@ export async function runLoop(options: LoopOptions = {}): Promise<void> {
       `\n[loop] === Iteration ${iteration + 1}/${maxIterations === Infinity ? "∞" : maxIterations} ===`
     );
 
-    const result = runIteration(maxParallel, maxTasks, totalSpawned, model, dryRun);
+    const result = await runIteration(maxParallel, maxTasks, totalSpawned, model, dryRun);
     totalSpawned += result.spawned;
 
     if (result.spawned > 0) {
