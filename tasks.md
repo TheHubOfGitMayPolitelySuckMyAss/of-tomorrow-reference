@@ -290,7 +290,7 @@
   - deps: T032, T048
   - Port proven watcher improvements from old app-builder: (1) Use git worktree list --porcelain instead of readdirSync for worktree discovery — authoritative source with branch info. (2) Add MERGE_HEAD guard — check for .git/MERGE_HEAD at start of each poll, skip pass if present. (3) Add stale code detection — snapshot mtimes of watcher.ts, push.ts, pull.ts, supabase.ts at startup, warn with ANSI banner if they change. (4) Replace git add -A with explicit file staging to avoid committing unwanted files. (5) Add git worktree prune after cleanup. (6) Add SIGTERM wait before worktree removal in loop.ts SIGINT handler — give child process time to exit.
 
-- [ ] **T054** — DRY cleanup: deduplicate functions, exclude worktree tests, add pull-sync tests
+- [x] **T054** — DRY cleanup: deduplicate functions, exclude worktree tests, add pull-sync tests
   - deps: T029, T030, T032
   - Code quality cleanup: (1) Extract shared parseResult() into src/lib/log-parser.ts — currently duplicated in watcher.ts and push.ts. Both should import from shared module. (2) Remove duplicate resolveProjectRoot() from config.ts (covered by T049 but list here for tracking). (3) Add exclude pattern for worktrees/ to vitest.config.ts — currently runs tests from active worktrees doubling the count. (4) Add pull-sync tests — this is the most critical sync file with zero coverage. Test task/decision markdown generation, id-map output, edge case handling. (5) Remove hardcoded phase ranges in pull-sync groupByPhase. (6) Remove worktree path from agent spawn prompt — agent already has cwd set, absolute path causes confusion.
 
