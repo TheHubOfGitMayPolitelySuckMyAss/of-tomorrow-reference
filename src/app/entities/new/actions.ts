@@ -5,6 +5,7 @@ import {
   getSupabaseClient,
   createEntity,
   listEntityTemplates,
+  projectId,
   type Entity,
   type EntityTemplate,
 } from "@/lib/supabase";
@@ -47,11 +48,12 @@ export async function generateNextShortId(
 
   const prefix = prefixMap[templateSlug] ?? templateSlug.slice(0, 3).toUpperCase();
 
-  // Find the highest existing short_id with this prefix
+  // Find the highest existing short_id with this prefix (project-scoped)
+  const pid = projectId();
   const { data } = await client
-    .from("entities")
+    .from("project_entities")
     .select("short_id")
-    .eq("company_id", config.company_id)
+    .eq("project_id", pid)
     .like("short_id", `${prefix}%`)
     .order("short_id", { ascending: false })
     .limit(50);

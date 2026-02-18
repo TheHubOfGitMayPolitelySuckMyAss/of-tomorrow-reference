@@ -42,6 +42,11 @@ function companyId(): string {
   return getConfig().company_id;
 }
 
+/** Get the project_id from config. */
+export function projectId(): string {
+  return getConfig().project_id;
+}
+
 // ── Pagination ───────────────────────────────────────────────
 
 export const PAGE_SIZE = 1000;
@@ -142,10 +147,12 @@ export async function listEntities(
   options: ListEntitiesOptions = {}
 ): Promise<Entity[]> {
   const client = getSupabaseClient();
+  const pid = projectId();
+
   let query = client
-    .from("entities")
+    .from("project_entities")
     .select()
-    .eq("company_id", companyId());
+    .eq("project_id", pid);
 
   if (options.templateId) query = query.eq("template_id", options.templateId);
   if (options.status) query = query.eq("status", options.status);
@@ -159,7 +166,10 @@ export async function listEntities(
 
   const { data, error } = await query;
   if (error) throw new Error(`listEntities failed: ${error.message}`);
-  return data || [];
+  // Cast view rows (nullable fields) to Entity type — view rows from
+  // project_entities always have non-null id/name/etc since they come
+  // from the entities table via an INNER JOIN.
+  return (data || []) as unknown as Entity[];
 }
 
 export async function updateEntity(
@@ -230,31 +240,33 @@ export async function getEdgesForEntity(
   direction: "source" | "target" | "both" = "both"
 ): Promise<Edge[]> {
   const client = getSupabaseClient();
-  const cid = companyId();
+  const pid = projectId();
 
   if (direction === "source") {
-    return paginatedQuery(() =>
-      client.from("edges").select().eq("source_id", entityId).eq("company_id", cid)
+    const rows = await paginatedQuery(() =>
+      client.from("project_edges").select().eq("source_id", entityId).eq("project_id", pid)
     );
+    return rows as unknown as Edge[];
   }
 
   if (direction === "target") {
-    return paginatedQuery(() =>
-      client.from("edges").select().eq("target_id", entityId).eq("company_id", cid)
+    const rows = await paginatedQuery(() =>
+      client.from("project_edges").select().eq("target_id", entityId).eq("project_id", pid)
     );
+    return rows as unknown as Edge[];
   }
 
   // both directions
   const [sourceEdges, targetEdges] = await Promise.all([
     paginatedQuery(() =>
-      client.from("edges").select().eq("source_id", entityId).eq("company_id", cid)
+      client.from("project_edges").select().eq("source_id", entityId).eq("project_id", pid)
     ),
     paginatedQuery(() =>
-      client.from("edges").select().eq("target_id", entityId).eq("company_id", cid)
+      client.from("project_edges").select().eq("target_id", entityId).eq("project_id", pid)
     ),
   ]);
 
-  return [...sourceEdges, ...targetEdges];
+  return [...sourceEdges, ...targetEdges] as unknown as Edge[];
 }
 
 export async function deleteEdge(id: string): Promise<void> {
@@ -340,7 +352,9 @@ export async function claimTask(
 
 export async function listAllEdges(): Promise<Edge[]> {
   const client = getSupabaseClient();
-  return paginatedQuery(() =>
-    client.from("edges").select().eq("company_id", companyId())
+  const pid = projectId();
+  const rows = await paginatedQuery(() =>
+    client.from("project_edges").select().eq("project_id", pid)
   );
+  return rows as unknown as Edge[];
 }

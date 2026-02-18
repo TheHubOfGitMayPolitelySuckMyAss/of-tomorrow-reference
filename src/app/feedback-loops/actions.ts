@@ -1,7 +1,7 @@
 "use server";
 
 import { getConfig } from "@/lib/config";
-import { getSupabaseClient } from "@/lib/supabase";
+import { getSupabaseClient, projectId } from "@/lib/supabase";
 import type { Tables } from "@/lib/database.types";
 
 export type FeedbackLoopTemplate = Tables<"feedback_loop_templates">;
@@ -68,16 +68,17 @@ export async function fetchFeedbackLoopsPageData(): Promise<FeedbackLoopsPageDat
     .single();
 
   // Fetch all loop_evaluation entities (these are the evaluation records)
+  const pid = projectId();
   let evaluationEntities: Entity[] = [];
   if (evalTemplate) {
     const { data: evals } = await client
-      .from("entities")
+      .from("project_entities")
       .select()
-      .eq("company_id", cid)
+      .eq("project_id", pid)
       .eq("template_id", evalTemplate.id)
       .order("created_at", { ascending: false });
 
-    evaluationEntities = evals ?? [];
+    evaluationEntities = (evals ?? []) as unknown as Entity[];
   }
 
   // Build summaries for each template
@@ -194,16 +195,17 @@ export async function fetchLoopDetail(
     .eq("slug", "loop_evaluation")
     .single();
 
+  const pid2 = projectId();
   let evaluationEntities: Entity[] = [];
   if (evalTemplate) {
     const { data: evals } = await client
-      .from("entities")
+      .from("project_entities")
       .select()
-      .eq("company_id", cid)
+      .eq("project_id", pid2)
       .eq("template_id", evalTemplate.id)
       .order("created_at", { ascending: false });
 
-    evaluationEntities = (evals ?? []).filter((e) => {
+    evaluationEntities = ((evals ?? []) as unknown as Entity[]).filter((e) => {
       const attrs = e.attributes as Record<string, unknown> | null;
       return (
         attrs?.loop_template_id === template.id ||

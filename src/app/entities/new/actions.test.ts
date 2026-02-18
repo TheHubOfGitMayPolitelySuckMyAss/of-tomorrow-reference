@@ -32,6 +32,7 @@ vi.mock("@/lib/supabase", () => {
     }),
     createEntity: vi.fn().mockResolvedValue({ id: "test-ulid-001" }),
     listEntityTemplates: vi.fn().mockResolvedValue([]),
+    projectId: () => "test-project-id",
   };
 });
 

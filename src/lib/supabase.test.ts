@@ -117,6 +117,7 @@ function createQueryChain(result: { data: unknown; error: null }) {
 vi.mock("./config", () => ({
   getConfig: () => ({
     company_id: "comp-1",
+    project_id: "proj-1",
     supabase: {
       url: "https://test.supabase.co",
       secret_key: "test-secret",
@@ -135,6 +136,8 @@ let entityChain: ReturnType<typeof createQueryChain>;
 let edgeChain: ReturnType<typeof createQueryChain>;
 let entityTemplateChain: ReturnType<typeof createQueryChain>;
 let edgeTemplateChain: ReturnType<typeof createQueryChain>;
+let projectEntityChain: ReturnType<typeof createQueryChain>;
+let projectEdgeChain: ReturnType<typeof createQueryChain>;
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -148,6 +151,10 @@ vi.mock("@supabase/supabase-js", () => ({
           return entityTemplateChain;
         case "edge_templates":
           return edgeTemplateChain;
+        case "project_entities":
+          return projectEntityChain;
+        case "project_edges":
+          return projectEdgeChain;
         default:
           return createQueryChain({ data: null, error: null });
       }
@@ -166,10 +173,12 @@ import {
   getEdgeTemplate,
   listEntityTemplates,
   listEdgeTemplates,
+  listEntities,
   listAllEdges,
   claimTask,
   resetClientCache,
   paginatedQuery,
+  projectId,
   PAGE_SIZE,
 } from "./supabase";
 
@@ -184,6 +193,8 @@ describe("supabase company_id scoping", () => {
       data: mockEdgeTemplate,
       error: null,
     });
+    projectEntityChain = createQueryChain({ data: mockEntity, error: null });
+    projectEdgeChain = createQueryChain({ data: mockEdge, error: null });
     resetClientCache();
   });
 
@@ -250,41 +261,41 @@ describe("supabase company_id scoping", () => {
   });
 
   describe("getEdgesForEntity", () => {
-    it("includes company_id for source direction", async () => {
-      // Make chain thenable for non-single queries
-      (edgeChain as Record<string, unknown>).then = vi
+    it("includes project_id for source direction", async () => {
+      // Make chain thenable for non-single queries (uses project_edges view)
+      (projectEdgeChain as Record<string, unknown>).then = vi
         .fn()
         .mockImplementation((resolve: (v: unknown) => void) => {
           resolve({ data: [mockEdge], error: null });
         });
       await getEdgesForEntity("ent-1", "source");
       expect(eqCalls).toContainEqual(["source_id", "ent-1"]);
-      expect(eqCalls).toContainEqual(["company_id", "comp-1"]);
+      expect(eqCalls).toContainEqual(["project_id", "proj-1"]);
     });
 
-    it("includes company_id for target direction", async () => {
-      (edgeChain as Record<string, unknown>).then = vi
+    it("includes project_id for target direction", async () => {
+      (projectEdgeChain as Record<string, unknown>).then = vi
         .fn()
         .mockImplementation((resolve: (v: unknown) => void) => {
           resolve({ data: [mockEdge], error: null });
         });
       await getEdgesForEntity("ent-1", "target");
       expect(eqCalls).toContainEqual(["target_id", "ent-1"]);
-      expect(eqCalls).toContainEqual(["company_id", "comp-1"]);
+      expect(eqCalls).toContainEqual(["project_id", "proj-1"]);
     });
 
-    it("includes company_id for both directions", async () => {
-      (edgeChain as Record<string, unknown>).then = vi
+    it("includes project_id for both directions", async () => {
+      (projectEdgeChain as Record<string, unknown>).then = vi
         .fn()
         .mockImplementation((resolve: (v: unknown) => void) => {
           resolve({ data: [mockEdge], error: null });
         });
       await getEdgesForEntity("ent-1", "both");
-      // Should have company_id for both source and target queries
-      const companyIdCalls = eqCalls.filter(
-        ([col]) => col === "company_id"
+      // Should have project_id for both source and target queries
+      const projectIdCalls = eqCalls.filter(
+        ([col]) => col === "project_id"
       );
-      expect(companyIdCalls.length).toBeGreaterThanOrEqual(2);
+      expect(projectIdCalls.length).toBeGreaterThanOrEqual(2);
     });
   });
 
@@ -329,14 +340,14 @@ describe("supabase company_id scoping", () => {
   });
 
   describe("listAllEdges", () => {
-    it("includes company_id in query", async () => {
-      (edgeChain as Record<string, unknown>).then = vi
+    it("includes project_id in query", async () => {
+      (projectEdgeChain as Record<string, unknown>).then = vi
         .fn()
         .mockImplementation((resolve: (v: unknown) => void) => {
           resolve({ data: [mockEdge], error: null });
         });
       await listAllEdges();
-      expect(eqCalls).toContainEqual(["company_id", "comp-1"]);
+      expect(eqCalls).toContainEqual(["project_id", "proj-1"]);
     });
   });
 

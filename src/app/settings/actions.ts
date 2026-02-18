@@ -2,7 +2,7 @@
 
 import { existsSync } from "fs";
 import { getConfig, type ProjectConfig } from "@/lib/config";
-import { getSupabaseClient } from "@/lib/supabase";
+import { getSupabaseClient, projectId } from "@/lib/supabase";
 import { resolveProjectRoot, configPath, logsDir, tasksPath, decisionsPath } from "@/lib/paths";
 
 export interface ConnectionTestResult {
@@ -80,20 +80,21 @@ export async function testConnection(): Promise<ConnectionTestResult> {
 export async function getSyncHealth(): Promise<SyncHealth> {
   const client = getSupabaseClient();
   const companyId = getConfig().company_id;
+  const pid = projectId();
 
   const [entities, templates, edges, migrations] = await Promise.all([
     client
-      .from("entities")
+      .from("project_entities")
       .select("*", { count: "exact", head: true })
-      .eq("company_id", companyId),
+      .eq("project_id", pid),
     client
       .from("entity_templates")
       .select("*", { count: "exact", head: true })
       .eq("company_id", companyId),
     client
-      .from("edges")
+      .from("project_edges")
       .select("*", { count: "exact", head: true })
-      .eq("company_id", companyId),
+      .eq("project_id", pid),
     client.rpc("count_migrations" as never).then(
       () => ({ count: null }),
       () => ({ count: null })

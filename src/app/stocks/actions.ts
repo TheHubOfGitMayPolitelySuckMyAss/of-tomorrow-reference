@@ -1,7 +1,7 @@
 "use server";
 
 import { getConfig } from "@/lib/config";
-import { getSupabaseClient } from "@/lib/supabase";
+import { getSupabaseClient, projectId } from "@/lib/supabase";
 import type { Tables } from "@/lib/database.types";
 
 export type StockAndFlow = Tables<"stocks_and_flows">;
@@ -80,15 +80,17 @@ export async function fetchStocksPageData(): Promise<StocksPageData> {
   }
 
   // Also get entities with stock_observations configured but no data yet
+  const pid = projectId();
   const { data: entitiesWithConfig } = await client
-    .from("entities")
+    .from("project_entities")
     .select("id, name, stock_observations")
-    .eq("company_id", cid)
+    .eq("project_id", pid)
     .not("stock_observations", "is", null);
 
   // Build stock observation config map for normal ranges
   const normalRangeMap = new Map<string, { min: number; max: number }>();
   for (const e of entitiesWithConfig ?? []) {
+    if (!e.id || !e.name) continue;
     entityMap.set(e.id, e.name);
     const obs = e.stock_observations as Array<{
       stock_name?: string;
@@ -199,18 +201,18 @@ export async function fetchStockNotes(
   entityId: string
 ): Promise<Array<{ id: string; name: string; content: string; created_at: number }>> {
   const client = getSupabaseClient();
-  const cid = getConfig().company_id;
+  const pid = projectId();
 
   // Find note entities connected to this entity via annotates edges
   const { data: edges } = await client
-    .from("edges")
+    .from("project_edges")
     .select("source_id")
-    .eq("company_id", cid)
+    .eq("project_id", pid)
     .eq("target_id", entityId);
 
   if (!edges || edges.length === 0) return [];
 
-  const noteEntityIds = edges.map((e) => e.source_id);
+  const noteEntityIds = edges.map((e) => e.source_id).filter((id): id is string => id != null);
 
   // Fetch the note entities
   const { data: notes } = await client

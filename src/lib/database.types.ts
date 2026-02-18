@@ -221,10 +221,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "edges_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "edges_target_id_fkey"
             columns: ["target_id"]
             isOneToOne: false
             referencedRelation: "entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edges_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
             referencedColumns: ["id"]
           },
           {
@@ -324,6 +338,13 @@ export type Database = {
             columns: ["parent_id"]
             isOneToOne: false
             referencedRelation: "entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entities_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
             referencedColumns: ["id"]
           },
           {
@@ -640,6 +661,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "processes_parent_entity_id_fkey"
+            columns: ["parent_entity_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "processes_template_id_fkey"
             columns: ["template_id"]
             isOneToOne: false
@@ -699,11 +727,150 @@ export type Database = {
             referencedRelation: "entities"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "stocks_and_flows_entity_id_fkey"
+            columns: ["entity_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
+            referencedColumns: ["id"]
+          },
         ]
       }
     }
     Views: {
-      [_ in never]: never
+      project_edges: {
+        Row: {
+          attributes: Json | null
+          company_id: string | null
+          created_at: number | null
+          id: string | null
+          project_id: string | null
+          sort_order: number | null
+          source_id: string | null
+          status: string | null
+          target_id: string | null
+          template_id: string | null
+          updated_at: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "edges_source_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edges_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edges_source_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edges_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edges_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: false
+            referencedRelation: "entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edges_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edges_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "edge_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_entities: {
+        Row: {
+          adjusted_variable: string | null
+          assignee_id: string | null
+          assignee_type: string | null
+          attributes: Json | null
+          company_id: string | null
+          created_at: number | null
+          created_by: string | null
+          decision: string | null
+          delta: Json | null
+          embedding: string | null
+          guardrail_metrics: Json | null
+          hypothesis: string | null
+          id: string | null
+          input_data: Json | null
+          name: string | null
+          output_data: Json | null
+          parent_id: string | null
+          prediction: Json | null
+          project_id: string | null
+          result: Json | null
+          short_id: string | null
+          status: string | null
+          stock_observations: Json | null
+          template_id: string | null
+          updated_at: number | null
+          version: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "edges_source_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edges_source_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entities_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entities_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "project_entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entities_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "entity_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       [_ in never]: never

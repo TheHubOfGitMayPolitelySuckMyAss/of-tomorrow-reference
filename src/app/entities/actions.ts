@@ -5,6 +5,7 @@ import {
   getSupabaseClient,
   listEntities,
   listEntityTemplates,
+  projectId,
   type Entity,
   type EntityTemplate,
   type ListEntitiesOptions,
@@ -16,12 +17,12 @@ export async function fetchEntities(
   const entities = await listEntities(options);
 
   const client = getSupabaseClient();
-  const companyId = getConfig().company_id;
+  const pid = projectId();
 
   let countQuery = client
-    .from("entities")
+    .from("project_entities")
     .select("*", { count: "exact", head: true })
-    .eq("company_id", companyId);
+    .eq("project_id", pid);
 
   if (options.templateId) countQuery = countQuery.eq("template_id", options.templateId);
   if (options.status) countQuery = countQuery.eq("status", options.status);

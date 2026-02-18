@@ -4,6 +4,7 @@ import { getConfig } from "@/lib/config";
 import {
   getSupabaseClient,
   listEntities,
+  projectId,
   type Entity,
   type ListEntitiesOptions,
 } from "@/lib/supabase";
@@ -23,12 +24,12 @@ export async function fetchTaskEntities(
   const tasks = await listEntities(opts);
 
   const client = getSupabaseClient();
-  const companyId = getConfig().company_id;
+  const pid = projectId();
 
   let countQuery = client
-    .from("entities")
+    .from("project_entities")
     .select("*", { count: "exact", head: true })
-    .eq("company_id", companyId)
+    .eq("project_id", pid)
     .eq("template_id", TASK_TEMPLATE_ID);
 
   if (options.status) countQuery = countQuery.eq("status", options.status);

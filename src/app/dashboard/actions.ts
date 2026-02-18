@@ -1,7 +1,7 @@
 "use server";
 
 import { getConfig } from "@/lib/config";
-import { getSupabaseClient, listEntityTemplates } from "@/lib/supabase";
+import { getSupabaseClient, listEntityTemplates, projectId } from "@/lib/supabase";
 import type { EntityTemplate } from "@/lib/supabase";
 import type { Tables } from "@/lib/database.types";
 
@@ -42,6 +42,7 @@ export interface DashboardData {
 export async function fetchDashboardData(): Promise<DashboardData> {
   const client = getSupabaseClient();
   const cid = getConfig().company_id;
+  const pid = projectId();
 
   const templates = await listEntityTemplates();
   const templateMap = new Map<string, EntityTemplate>();
@@ -53,9 +54,9 @@ export async function fetchDashboardData(): Promise<DashboardData> {
 
   const countPromises = templates.map(async (t) => {
     const { count, error } = await client
-      .from("entities")
+      .from("project_entities")
       .select("*", { count: "exact", head: true })
-      .eq("company_id", cid)
+      .eq("project_id", pid)
       .eq("template_id", t.id);
 
     if (error) return null;
@@ -97,12 +98,13 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     .order("name");
 
   // Recent entities (last 10 created)
-  const { data: recentEntities } = await client
-    .from("entities")
+  const { data: recentEntitiesRaw } = await client
+    .from("project_entities")
     .select()
-    .eq("company_id", cid)
+    .eq("project_id", pid)
     .order("updated_at", { ascending: false })
     .limit(10);
+  const recentEntities = (recentEntitiesRaw ?? []) as unknown as Entity[];
 
   // Stocks overview - most recent per stock_name
   const { data: stocks } = await client
@@ -114,15 +116,15 @@ export async function fetchDashboardData(): Promise<DashboardData> {
 
   // Prediction accuracy: entities with both prediction and result
   const { count: withPrediction } = await client
-    .from("entities")
+    .from("project_entities")
     .select("*", { count: "exact", head: true })
-    .eq("company_id", cid)
+    .eq("project_id", pid)
     .not("prediction", "is", null);
 
   const { count: withResult } = await client
-    .from("entities")
+    .from("project_entities")
     .select("*", { count: "exact", head: true })
-    .eq("company_id", cid)
+    .eq("project_id", pid)
     .not("prediction", "is", null)
     .not("result", "is", null);
 
@@ -133,9 +135,9 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     const statuses = ["pending", "active", "in_progress", "completed", "done", "failed", "killed"];
     const statusPromises = statuses.map(async (status) => {
       const { count } = await client
-        .from("entities")
+        .from("project_entities")
         .select("*", { count: "exact", head: true })
-        .eq("company_id", cid)
+        .eq("project_id", pid)
         .eq("template_id", taskTemplate.id)
         .eq("status", status);
       return { status, count: count ?? 0 };
@@ -153,9 +155,9 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     const statuses = ["draft", "hypothesis", "active", "executing", "completed", "killed"];
     const statusPromises = statuses.map(async (status) => {
       const { count } = await client
-        .from("entities")
+        .from("project_entities")
         .select("*", { count: "exact", head: true })
-        .eq("company_id", cid)
+        .eq("project_id", pid)
         .eq("template_id", experimentTemplate.id)
         .eq("status", status);
       return { status, count: count ?? 0 };
@@ -171,7 +173,7 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     totalEntities,
     activeProcesses: activeProcesses ?? [],
     processTemplates: processTemplates ?? [],
-    recentEntities: recentEntities ?? [],
+    recentEntities,
     stocksOverview: stocks ?? [],
     predictionStats: {
       totalWithPrediction: withPrediction ?? 0,
@@ -186,19 +188,19 @@ export async function searchEntities(
   query: string
 ): Promise<Array<{ id: string; name: string; short_id: string | null; template_id: string; status: string | null }>> {
   const client = getSupabaseClient();
-  const cid = getConfig().company_id;
+  const pid = projectId();
 
   // Text search: match name or short_id
   const { data, error } = await client
-    .from("entities")
+    .from("project_entities")
     .select("id, name, short_id, template_id, status")
-    .eq("company_id", cid)
+    .eq("project_id", pid)
     .or(`name.ilike.%${query}%,short_id.ilike.%${query}%`)
     .order("updated_at", { ascending: false })
     .limit(20);
 
   if (error) throw new Error(`searchEntities failed: ${error.message}`);
-  return data ?? [];
+  return (data ?? []) as Array<{ id: string; name: string; short_id: string | null; template_id: string; status: string | null }>;
 }
 
 export async function getSupabaseConfig(): Promise<{

@@ -7,6 +7,7 @@ import {
   listEntityTemplates,
   createEntity,
   createEdge,
+  projectId,
   type Entity,
   type EntityTemplate,
 } from "@/lib/supabase";
@@ -226,16 +227,16 @@ export async function searchEntities(
   query: string
 ): Promise<Array<{ id: string; name: string; shortId: string | null; status: string | null; templateName: string }>> {
   const client = getSupabaseClient();
-  const cid = getConfig().company_id;
+  const pid = projectId();
   const templates = await listEntityTemplates();
   const templateMap = new Map<string, string>();
   for (const t of templates) templateMap.set(t.id, t.name);
 
-  // Text search: match name or short_id
+  // Text search: match name or short_id (project-scoped)
   const { data, error } = await client
-    .from("entities")
+    .from("project_entities")
     .select("id, name, short_id, template_id, status")
-    .eq("company_id", cid)
+    .eq("project_id", pid)
     .or(`name.ilike.%${query}%,short_id.ilike.%${query}%`)
     .order("updated_at", { ascending: false })
     .limit(20);
@@ -243,11 +244,11 @@ export async function searchEntities(
   if (error) throw new Error(`searchEntities failed: ${error.message}`);
 
   return (data ?? []).map((e) => ({
-    id: e.id,
-    name: e.name,
+    id: e.id as string,
+    name: e.name as string,
     shortId: e.short_id,
     status: e.status,
-    templateName: templateMap.get(e.template_id) ?? "Unknown",
+    templateName: templateMap.get(e.template_id as string) ?? "Unknown",
   }));
 }
 
