@@ -1,5 +1,16 @@
 import { describe, it, expect, afterAll, beforeEach, afterEach } from "vitest";
-import { getWorktreeStatus, parseLogResult, parseConflictedFiles, isAutoResolveEnabled, hasConflictMarkers } from "./watcher";
+import {
+  getWorktreeStatus,
+  parseLogResult,
+  parseConflictedFiles,
+  isAutoResolveEnabled,
+  hasConflictMarkers,
+  parseWorktreeList,
+  snapshotSourceMtimes,
+  detectStaleSourceFiles,
+  printStaleCodeWarning,
+  WATCHED_SOURCE_FILES,
+} from "./watcher";
 import { mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
 import { resolve } from "path";
 import { tmpdir } from "os";
@@ -71,7 +82,7 @@ describe("watcher", () => {
 
     it("detects success from log file", () => {
       const wtPath = createTempWorktree("T099", "**Result:** Success");
-      const status = getWorktreeStatus(wtPath, "t099");
+      const status = getWorktreeStatus(wtPath, "T099", "task/t099");
       expect(status.taskId).toBe("T099");
       expect(status.result).toBe("success");
       expect(status.logFile).toBe("T099-test.md");
@@ -79,27 +90,111 @@ describe("watcher", () => {
 
     it("detects failed from log file", () => {
       const wtPath = createTempWorktree("T098", "**Result:** Failed — error");
-      const status = getWorktreeStatus(wtPath, "t098");
+      const status = getWorktreeStatus(wtPath, "T098", "task/t098");
       expect(status.result).toBe("failed");
     });
 
     it("returns in_progress when no log file exists", () => {
       const wtPath = createTempWorktree("T097");
-      const status = getWorktreeStatus(wtPath, "t097");
+      const status = getWorktreeStatus(wtPath, "T097", "task/t097");
       expect(status.result).toBe("in_progress");
       expect(status.logFile).toBeNull();
     });
 
     it("returns in_progress when log has no result yet", () => {
       const wtPath = createTempWorktree("T096", "# T096 — Test\n\nStarting...");
-      const status = getWorktreeStatus(wtPath, "t096");
+      const status = getWorktreeStatus(wtPath, "T096", "task/t096");
       expect(status.result).toBe("in_progress");
     });
 
-    it("sets correct branch name", () => {
+    it("sets correct branch name from parameter", () => {
       const wtPath = createTempWorktree("T095", "**Result:** Success");
-      const status = getWorktreeStatus(wtPath, "t095");
+      const status = getWorktreeStatus(wtPath, "T095", "task/t095");
       expect(status.branch).toBe("task/t095");
+    });
+  });
+
+  describe("parseWorktreeList", () => {
+    it("parses task worktrees from porcelain output", () => {
+      const output = [
+        "worktree /Users/dev/project",
+        "HEAD abc123",
+        "branch refs/heads/main",
+        "",
+        "worktree /Users/dev/project/worktrees/t053",
+        "HEAD def456",
+        "branch refs/heads/task/t053",
+        "",
+        "worktree /Users/dev/project/worktrees/t054",
+        "HEAD ghi789",
+        "branch refs/heads/task/t054",
+        "",
+      ].join("\n");
+
+      const result = parseWorktreeList(output);
+      expect(result).toHaveLength(2);
+      expect(result[0]).toEqual({
+        path: "/Users/dev/project/worktrees/t053",
+        branch: "task/t053",
+        shortId: "T053",
+      });
+      expect(result[1]).toEqual({
+        path: "/Users/dev/project/worktrees/t054",
+        branch: "task/t054",
+        shortId: "T054",
+      });
+    });
+
+    it("excludes main worktree", () => {
+      const output = [
+        "worktree /Users/dev/project",
+        "HEAD abc123",
+        "branch refs/heads/main",
+        "",
+      ].join("\n");
+
+      const result = parseWorktreeList(output);
+      expect(result).toHaveLength(0);
+    });
+
+    it("excludes worktrees with non-task branches", () => {
+      const output = [
+        "worktree /Users/dev/project/worktrees/feature",
+        "HEAD abc123",
+        "branch refs/heads/feature/something",
+        "",
+      ].join("\n");
+
+      const result = parseWorktreeList(output);
+      expect(result).toHaveLength(0);
+    });
+
+    it("handles empty output", () => {
+      expect(parseWorktreeList("")).toHaveLength(0);
+    });
+
+    it("handles bare worktrees (no branch line)", () => {
+      const output = [
+        "worktree /Users/dev/project/worktrees/detached",
+        "HEAD abc123",
+        "detached",
+        "",
+      ].join("\n");
+
+      const result = parseWorktreeList(output);
+      expect(result).toHaveLength(0);
+    });
+
+    it("uppercases shortId from branch name", () => {
+      const output = [
+        "worktree /path/to/wt",
+        "HEAD abc123",
+        "branch refs/heads/task/t042",
+        "",
+      ].join("\n");
+
+      const result = parseWorktreeList(output);
+      expect(result[0].shortId).toBe("T042");
     });
   });
 
@@ -238,6 +333,63 @@ describe("watcher", () => {
         "<<<<<<< HEAD\nconflict\n=======\n>>>>>>> branch\n"
       );
       expect(hasConflictMarkers(tmpBase, ["ok.ts", "bad.ts"])).toBe(true);
+    });
+  });
+
+  describe("stale code detection", () => {
+    const tmpBase = resolve(tmpdir(), "stale-code-test-" + Date.now());
+
+    beforeEach(() => {
+      mkdirSync(resolve(tmpBase, "src/sync"), { recursive: true });
+      mkdirSync(resolve(tmpBase, "src/lib"), { recursive: true });
+    });
+
+    afterAll(() => {
+      if (existsSync(tmpBase)) {
+        rmSync(tmpBase, { recursive: true, force: true });
+      }
+    });
+
+    it("snapshots mtimes for existing files", () => {
+      writeFileSync(resolve(tmpBase, "src/watcher.ts"), "// watcher");
+      writeFileSync(resolve(tmpBase, "src/sync/push.ts"), "// push");
+
+      const snapshot = snapshotSourceMtimes(tmpBase);
+      expect(snapshot["src/watcher.ts"]).toBeTypeOf("number");
+      expect(snapshot["src/sync/push.ts"]).toBeTypeOf("number");
+      // Non-existent files should not be in snapshot
+      expect(snapshot["src/sync/pull.ts"]).toBeUndefined();
+    });
+
+    it("detects changed files", async () => {
+      writeFileSync(resolve(tmpBase, "src/watcher.ts"), "// v1");
+      const snapshot = snapshotSourceMtimes(tmpBase);
+
+      // Wait a tiny bit to ensure mtime changes
+      await new Promise((r) => setTimeout(r, 50));
+      writeFileSync(resolve(tmpBase, "src/watcher.ts"), "// v2");
+
+      const changed = detectStaleSourceFiles(tmpBase, snapshot);
+      expect(changed).toContain("src/watcher.ts");
+    });
+
+    it("returns empty when no files changed", () => {
+      writeFileSync(resolve(tmpBase, "src/watcher.ts"), "// same");
+      const snapshot = snapshotSourceMtimes(tmpBase);
+
+      const changed = detectStaleSourceFiles(tmpBase, snapshot);
+      expect(changed).toHaveLength(0);
+    });
+
+    it("WATCHED_SOURCE_FILES contains expected files", () => {
+      expect(WATCHED_SOURCE_FILES).toContain("src/watcher.ts");
+      expect(WATCHED_SOURCE_FILES).toContain("src/sync/push.ts");
+      expect(WATCHED_SOURCE_FILES).toContain("src/sync/pull.ts");
+      expect(WATCHED_SOURCE_FILES).toContain("src/lib/supabase.ts");
+    });
+
+    it("printStaleCodeWarning does not throw", () => {
+      expect(() => printStaleCodeWarning(["src/watcher.ts"])).not.toThrow();
     });
   });
 });
