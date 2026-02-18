@@ -2,6 +2,7 @@ import { writeFileSync, mkdirSync, existsSync } from "fs";
 import { getSupabaseClient } from "../lib/supabase";
 import { getConfig } from "../lib/config";
 import { tasksPath, decisionsPath, logsDir, projectPath } from "../lib/paths";
+import { withRetry } from "../lib/retry";
 import type { Database } from "../lib/database.types";
 
 type Entity = Database["public"]["Tables"]["entities"]["Row"];
@@ -22,50 +23,69 @@ export async function pullSync(): Promise<void> {
 
   console.log("[pull-sync] Starting...");
 
+  const retryOpts = { onRetry: (err: unknown, attempt: number) => {
+    console.log(`[pull-sync] Retry attempt ${attempt} after error: ${err}`);
+  }};
+
   // Fetch all decision entities
-  const { data: decisions, error: decErr } = await client
-    .from("entities")
-    .select()
-    .eq("company_id", companyId)
-    .eq("template_id", "tmpl_decision")
-    .order("short_id");
+  const { data: decisions, error: decErr } = await withRetry(
+    () => client
+      .from("entities")
+      .select()
+      .eq("company_id", companyId)
+      .eq("template_id", "tmpl_decision")
+      .order("short_id"),
+    retryOpts,
+  );
 
   if (decErr) throw new Error(`Failed to fetch decisions: ${decErr.message}`);
 
   // Fetch all task entities
-  const { data: tasks, error: taskErr } = await client
-    .from("entities")
-    .select()
-    .eq("company_id", companyId)
-    .eq("template_id", "tmpl_task")
-    .order("short_id");
+  const { data: tasks, error: taskErr } = await withRetry(
+    () => client
+      .from("entities")
+      .select()
+      .eq("company_id", companyId)
+      .eq("template_id", "tmpl_task")
+      .order("short_id"),
+    retryOpts,
+  );
 
   if (taskErr) throw new Error(`Failed to fetch tasks: ${taskErr.message}`);
 
   // Fetch depends_on edges for task dependencies
-  const { data: depEdges, error: depErr } = await client
-    .from("edges")
-    .select()
-    .eq("company_id", companyId)
-    .eq("template_id", "etmpl_depends_on");
+  const { data: depEdges, error: depErr } = await withRetry(
+    () => client
+      .from("edges")
+      .select()
+      .eq("company_id", companyId)
+      .eq("template_id", "etmpl_depends_on"),
+    retryOpts,
+  );
 
   if (depErr) throw new Error(`Failed to fetch dependency edges: ${depErr.message}`);
 
   // Fetch serves edges for task refs
-  const { data: servesEdges, error: srvErr } = await client
-    .from("edges")
-    .select()
-    .eq("company_id", companyId)
-    .eq("template_id", "etmpl_serves");
+  const { data: servesEdges, error: srvErr } = await withRetry(
+    () => client
+      .from("edges")
+      .select()
+      .eq("company_id", companyId)
+      .eq("template_id", "etmpl_serves"),
+    retryOpts,
+  );
 
   if (srvErr) throw new Error(`Failed to fetch serves edges: ${srvErr.message}`);
 
   // Fetch constrains edges for decision refs
-  const { data: constrainsEdges, error: conErr } = await client
-    .from("edges")
-    .select()
-    .eq("company_id", companyId)
-    .eq("template_id", "etmpl_constrains");
+  const { data: constrainsEdges, error: conErr } = await withRetry(
+    () => client
+      .from("edges")
+      .select()
+      .eq("company_id", companyId)
+      .eq("template_id", "etmpl_constrains"),
+    retryOpts,
+  );
 
   if (conErr) throw new Error(`Failed to fetch constrains edges: ${conErr.message}`);
 
