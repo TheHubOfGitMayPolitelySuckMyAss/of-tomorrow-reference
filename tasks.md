@@ -177,7 +177,7 @@
 
 ## Phase 4 — Web UI Foundation
 
-- [ ] **T033** — Build app layout with sidebar navigation
+- [x] **T033** — Build app layout with sidebar navigation
   - refs: D017, D032
   - deps: T020
   - Dark theme default. Sidebar: Dashboard, Entities, Processes, Graph, Logs, Chat, Settings. Collapsible on mobile. Active route highlighting.
