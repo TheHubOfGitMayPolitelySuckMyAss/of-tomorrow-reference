@@ -205,3 +205,9 @@
 **Rationale:** Multiple projects share the same Supabase instance and company_id. Without project scoping, the app-builder UI shows platform entities and vice versa. Views handle the join once at the DB layer — performant, consistent, and no risk of missing a filter in application code. RLS with per-user project access will be layered on top when worker access control is needed.
 
 ---
+
+### D037 — Enable Supabase real-time on core tables
+
+**Rationale:** The app-builder has 15 client components with real-time subscriptions but the supabase_realtime publication has zero tables registered. Must add core tables to the publication so postgres_changes events fire.
+
+---

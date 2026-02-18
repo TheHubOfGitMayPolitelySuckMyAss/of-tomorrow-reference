@@ -2,6 +2,13 @@
 
 ---
 
+## Uncategorized
+
+- [x] **T060** — Enable Supabase real-time publication for core tables
+  - refs: D037
+
+---
+
 ## Phase 0 — Setup & Configuration
 
 - [x] **T001** — Configure Supabase MCP server in Claude Code
