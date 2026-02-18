@@ -167,6 +167,7 @@ import {
   listEntityTemplates,
   listEdgeTemplates,
   listAllEdges,
+  claimTask,
   resetClientCache,
 } from "./supabase";
 
@@ -334,6 +335,57 @@ describe("supabase company_id scoping", () => {
         });
       await listAllEdges();
       expect(eqCalls).toContainEqual(["company_id", "comp-1"]);
+    });
+  });
+
+  describe("claimTask", () => {
+    it("includes company_id in query", async () => {
+      // Mock .select() to return data array (not .single())
+      (entityChain.select as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: [mockEntity],
+        error: null,
+      });
+      await claimTask("ent-1");
+      expect(eqCalls).toContainEqual(["id", "ent-1"]);
+      expect(eqCalls).toContainEqual(["company_id", "comp-1"]);
+    });
+
+    it("uses .in() filter for optimistic locking", async () => {
+      (entityChain.select as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: [mockEntity],
+        error: null,
+      });
+      await claimTask("ent-1");
+      expect(entityChain.in).toHaveBeenCalledWith("status", [
+        "pending",
+        "failed",
+      ]);
+    });
+
+    it("returns claimed=true when update affects rows", async () => {
+      (entityChain.select as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: [mockEntity],
+        error: null,
+      });
+      const result = await claimTask("ent-1");
+      expect(result.claimed).toBe(true);
+    });
+
+    it("returns claimed=false when no rows affected", async () => {
+      (entityChain.select as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: [],
+        error: null,
+      });
+      const result = await claimTask("ent-1");
+      expect(result.claimed).toBe(false);
+    });
+
+    it("throws on supabase error", async () => {
+      (entityChain.select as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: null,
+        error: { message: "DB error" },
+      });
+      await expect(claimTask("ent-1")).rejects.toThrow("claimTask failed");
     });
   });
 });

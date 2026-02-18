@@ -291,6 +291,33 @@ export async function listEdgeTemplates(): Promise<EdgeTemplate[]> {
   return data || [];
 }
 
+// ── Task claiming ─────────────────────────────────────────────
+
+/**
+ * Claim a task entity with optimistic locking.
+ * Sets status to 'in_progress' only if current status is 'pending' or 'failed'.
+ * Returns { claimed: true } if the update affected a row, { claimed: false } if
+ * the task was already claimed (in_progress or completed).
+ */
+export async function claimTask(
+  entityId: string
+): Promise<{ claimed: boolean }> {
+  const client = getSupabaseClient();
+  const { data, error } = await client
+    .from("entities")
+    .update({
+      status: "in_progress",
+      updated_at: Date.now(),
+    })
+    .eq("id", entityId)
+    .eq("company_id", companyId())
+    .in("status", ["pending", "failed"])
+    .select();
+
+  if (error) throw new Error(`claimTask failed: ${error.message}`);
+  return { claimed: (data?.length ?? 0) > 0 };
+}
+
 export async function listAllEdges(): Promise<Edge[]> {
   const client = getSupabaseClient();
   const { data, error } = await client

@@ -5,6 +5,22 @@ import { logsDir, projectPath } from "../lib/paths";
 import { upsertEntityEmbedding } from "../lib/embeddings";
 import { withRetry } from "../lib/retry";
 
+// ── Push-sync mutex ──────────────────────────────────────────
+// Prevents concurrent push-sync runs. If already running, callers
+// get a skip instead of corrupting state.
+
+let pushSyncLocked = false;
+
+/** Check if push-sync is currently running. */
+export function isPushSyncLocked(): boolean {
+  return pushSyncLocked;
+}
+
+/** Reset the lock (for testing only). */
+export function resetPushSyncLock(): void {
+  pushSyncLocked = false;
+}
+
 interface LogParseResult {
   shortId: string;
   slug: string;
@@ -17,6 +33,20 @@ interface LogParseResult {
  * D023: Log files are the sole completion signal.
  */
 export async function pushSync(): Promise<void> {
+  if (pushSyncLocked) {
+    console.log("[push-sync] Already running — skipping concurrent invocation");
+    return;
+  }
+
+  pushSyncLocked = true;
+  try {
+    await pushSyncInternal();
+  } finally {
+    pushSyncLocked = false;
+  }
+}
+
+async function pushSyncInternal(): Promise<void> {
   const config = getConfig();
   const client = getSupabaseClient();
   const companyId = config.company_id;

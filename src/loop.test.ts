@@ -1,11 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { findEligibleTasks, parseTasksMd, computeSpawnPlan } from "./loop";
+import {
+  findEligibleTasks,
+  parseTasksMd,
+  computeSpawnPlan,
+  countLogAttempts,
+  findLogFile,
+} from "./loop";
 
 // Mock the paths module so parseTasksMd reads our test content
 vi.mock("./lib/paths", () => ({
   tasksPath: () => "/tmp/test-tasks.md",
   worktreesDir: () => "/tmp/test-worktrees",
-  projectPath: () => "/tmp/test-project",
+  projectPath: (...segments: string[]) => {
+    const { resolve } = require("path");
+    return resolve("/tmp/test-project", ...segments);
+  },
+  logsDir: () => "/tmp/test-logs",
+}));
+
+// Mock supabase so loop.ts doesn't try to connect
+vi.mock("./lib/supabase", () => ({
+  claimTask: vi.fn(),
+  updateEntity: vi.fn(),
 }));
 
 // Mock fs so we control what parseTasksMd reads
@@ -20,7 +36,7 @@ vi.mock("fs", async () => {
   };
 });
 
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, readdirSync } from "fs";
 
 describe("findEligibleTasks", () => {
   const tasks = [
@@ -184,5 +200,75 @@ describe("computeSpawnPlan", () => {
     const plan = computeSpawnPlan(eligible, 3, 5, 2, 1);
     expect(plan.toSpawn).toHaveLength(1);
     expect(plan.shouldContinue).toBe(false);
+  });
+});
+
+describe("countLogAttempts", () => {
+  it("returns 0 for empty content", () => {
+    expect(countLogAttempts("")).toBe(0);
+  });
+
+  it("returns 0 for content with no attempt headers", () => {
+    expect(countLogAttempts("# T001 — Some task\nJust notes")).toBe(0);
+  });
+
+  it("counts a single attempt", () => {
+    const content = `# T001 — Task
+## Attempt 1
+**Approach:** Try something
+**Result:** In Progress`;
+    expect(countLogAttempts(content)).toBe(1);
+  });
+
+  it("counts multiple attempts", () => {
+    const content = `# T001 — Task
+## Attempt 1
+**Approach:** First try
+**Result:** Failed
+
+## Attempt 2
+**Approach:** Second try
+**Result:** Failed
+
+## Attempt 3
+**Approach:** Third try
+**Result:** In Progress`;
+    expect(countLogAttempts(content)).toBe(3);
+  });
+
+  it("does not count non-standard attempt headers", () => {
+    const content = `# T001 — Task
+## Attempt 1
+Some content
+### Attempt 2 (nested)
+## Not Attempt`;
+    expect(countLogAttempts(content)).toBe(1);
+  });
+});
+
+describe("findLogFile", () => {
+  beforeEach(() => {
+    vi.mocked(existsSync).mockReturnValue(true);
+  });
+
+  it("returns null if logs directory does not exist", () => {
+    vi.mocked(existsSync).mockReturnValue(false);
+    expect(findLogFile("/tmp/logs", "T001")).toBeNull();
+  });
+
+  it("returns null if no matching log file", () => {
+    vi.mocked(readdirSync).mockReturnValue(["T002-other.md"] as any);
+    expect(findLogFile("/tmp/logs", "T001")).toBeNull();
+  });
+
+  it("finds a matching log file", () => {
+    vi.mocked(readdirSync).mockReturnValue(["T001-build-thing.md", "T002-other.md"] as any);
+    const result = findLogFile("/tmp/logs", "T001");
+    expect(result).toBe("/tmp/logs/T001-build-thing.md");
+  });
+
+  it("ignores files that start with the short_id but don't have a dash", () => {
+    vi.mocked(readdirSync).mockReturnValue(["T001notes.md"] as any);
+    expect(findLogFile("/tmp/logs", "T001")).toBeNull();
   });
 });
