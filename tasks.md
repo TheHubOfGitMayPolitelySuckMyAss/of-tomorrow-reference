@@ -4,61 +4,61 @@
 
 ## Phase 0 — Setup & Configuration
 
-- [ ] **T001** — Configure Supabase MCP server in Claude Code
+- [x] **T001** — Configure Supabase MCP server in Claude Code
   - refs: D001, D002, D016
   - Add Supabase MCP server to Claude Code MCP config. Authenticate via browser OAuth. Create .oftomorrow/config.json with company_id, project_id, supabase url, publishable_key, and secret_key. Verify MCP connection by running list_tables.
 
-- [ ] **T002** — Apply migration: entity_templates table
+- [x] **T002** — Apply migration: entity_templates table
   - refs: D003, D004, D005
   - deps: T001
   - CREATE TABLE entity_templates per Systems Framework schema. Columns: id TEXT PK, company_id, name, slug, description, attribute_schema JSONB, input_schema JSONB, output_schema JSONB, lifecycle_states JSONB, icon, color, config JSONB, requires_prediction BOOLEAN, has_guardrails BOOLEAN, created_at, updated_at. UNIQUE(company_id, slug). RLS with company_id policies.
 
-- [ ] **T003** — Apply migration: entities table
+- [x] **T003** — Apply migration: entities table
   - refs: D003, D005
   - deps: T002
   - CREATE TABLE entities per Systems Framework schema. Columns: id TEXT PK, company_id, template_id FK, name, short_id, status, attributes JSONB, input_data JSONB, output_data JSONB, hypothesis, prediction JSONB, result JSONB, delta JSONB, decision, adjusted_variable, guardrail_metrics JSONB, assignee_type, assignee_id, version INTEGER, parent_id self-FK, stock_observations JSONB, created_at, updated_at, created_by. Indexes on company_id, template_id, status, short_id, parent_id. GIN index on attributes. RLS.
 
-- [ ] **T004** — Apply migration: edge_templates table
+- [x] **T004** — Apply migration: edge_templates table
   - refs: D003, D006
   - deps: T001
   - CREATE TABLE edge_templates per Systems Framework schema. Columns: id TEXT PK, company_id, name, slug, description, source_template_ids JSONB, target_template_ids JSONB, attribute_schema JSONB, edge_behavior TEXT, trigger_config JSONB, max_outgoing, max_incoming, config JSONB, created_at, updated_at. UNIQUE(company_id, slug). RLS.
 
-- [ ] **T005** — Apply migration: edges table
+- [x] **T005** — Apply migration: edges table
   - refs: D003, D006
   - deps: T003, T004
   - CREATE TABLE edges per Systems Framework schema. Columns: id TEXT PK, company_id, template_id FK, source_id FK, target_id FK, attributes JSONB, status, sort_order INTEGER, created_at, updated_at. UNIQUE(template_id, source_id, target_id). Indexes on source_id, target_id, template_id, company_id. RLS.
 
-- [ ] **T006** — Apply migration: process_templates table
+- [x] **T006** — Apply migration: process_templates table
   - refs: D003, D008
   - deps: T002, T004
   - CREATE TABLE process_templates per Systems Framework schema. Columns: id TEXT PK, company_id, name, slug, description, purpose TEXT, steps JSONB, feedback_loops JSONB, required_certifications JSONB, default_guardrails JSONB, is_sop BOOLEAN, sop_confidence NUMERIC, version INTEGER, parent_id self-FK, performance JSONB, config JSONB, created_at, updated_at. UNIQUE(company_id, slug, version). RLS.
 
-- [ ] **T007** — Apply migration: processes table
+- [x] **T007** — Apply migration: processes table
   - refs: D003, D008
   - deps: T006, T003
   - CREATE TABLE processes per Systems Framework schema. Columns: id TEXT PK, company_id, template_id FK, template_version INTEGER, name, current_step_id, step_state JSONB, status, completion_pct NUMERIC, handoff_notes, hypothesis, prediction JSONB, result JSONB, delta JSONB, decision, parent_entity_id FK, created_at, updated_at, started_at, completed_at. Indexes on company_id, template_id, status, parent_entity_id. RLS.
 
-- [ ] **T008** — Apply migration: stocks_and_flows table
+- [x] **T008** — Apply migration: stocks_and_flows table
   - refs: D003, D011
   - deps: T003
   - CREATE TABLE stocks_and_flows per Systems Framework schema. Columns: id TEXT PK, company_id, entity_id FK, stock_name, level NUMERIC, unit, flows JSONB, period_start TIMESTAMPTZ, period_end TIMESTAMPTZ, source_type, source_ref, created_at. Indexes on (entity_id, stock_name, created_at DESC), (company_id, created_at DESC), (period_start, period_end). RLS.
 
-- [ ] **T009** — Apply migration: feedback_loop_templates table
+- [x] **T009** — Apply migration: feedback_loop_templates table
   - refs: D003, D010
   - deps: T002
   - CREATE TABLE feedback_loop_templates per Systems Framework schema. Columns: id TEXT PK, company_id, name, slug, description, loop_type TEXT, observation JSONB, evaluation_criteria TEXT, available_actions JSONB, data_to_include JSONB, min_confidence NUMERIC, is_active BOOLEAN, version INTEGER, parent_id self-FK, config JSONB, created_at, updated_at. UNIQUE(company_id, slug, version). RLS.
 
-- [ ] **T010** — Enable pgvector and add embedding column to entities
+- [x] **T010** — Enable pgvector and add embedding column to entities
   - refs: D029
   - deps: T003
   - CREATE EXTENSION IF NOT EXISTS vector; ALTER TABLE entities ADD COLUMN embedding vector(1536); CREATE INDEX idx_entities_embedding ON entities USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100). Nullable. Verify with test INSERT and cosine similarity query.
 
-- [ ] **T011** — Add entity_history table and trigger
+- [x] **T011** — Add entity_history table and trigger
   - refs: D031
   - deps: T003
   - CREATE TABLE entity_history (id TEXT PK, entity_id FK, company_id, old_status, new_status, attribute_diff JSONB, changed_by, changed_at TIMESTAMPTZ DEFAULT NOW()). Index on (entity_id, changed_at DESC). RLS. Trigger: on UPDATE of entities, if status or attributes changed, insert history record. On DELETE, insert with old values. Skip timestamp-only changes.
 
-- [ ] **T012** — Create Supabase Storage bucket for large payloads
+- [x] **T012** — Create Supabase Storage bucket for large payloads
   - refs: D030
   - deps: T001
   - Create 'entity-files' bucket in Supabase Storage. RLS scoped by company_id in path: entity-files/{company_id}/{entity_id}/{filename}. Max 50MB.
@@ -67,37 +67,37 @@
 
 ## Phase 1 — Seed Data
 
-- [ ] **T013** — Seed entity_templates: all 14 default types
+- [x] **T013** — Seed entity_templates: all 14 default types
   - refs: D005, D025
   - deps: T002
   - INSERT entity_templates for: business, experiment, task, decision, worker, certification, contact, project, metric, tool, alert, improvement_suggestion, loop_evaluation, note. Define attribute_schema, input/output schemas, lifecycle_states, requires_prediction, has_guardrails per Systems Framework Section 9.
 
-- [ ] **T014** — Seed edge_templates: all 15 default types
+- [x] **T014** — Seed edge_templates: all 15 default types
   - refs: D006, D025
   - deps: T004, T013
   - INSERT edge_templates for: contains, depends_on, serves, constrains, assigned_to, holds_certification, requires_certification, associated_with, measures, improved_from, triggers, used_by, proposes_improvement_to, evaluated_by, annotates. Define source/target constraints, attribute_schema, edge_behavior per Systems Framework Section 9.
 
-- [ ] **T015** — Seed process_templates: all 7 default workflows
+- [x] **T015** — Seed process_templates: all 7 default workflows
   - refs: D008, D025
   - deps: T013, T014
   - INSERT: learning_loop (is_sop=true), software_build, business_validation, worker_onboarding, customer_interview, ad_experiment, certification_flow. Define purpose, steps with LLM routing, feedback_loops per Systems Framework Sections 6 and 8.
 
-- [ ] **T016** — Seed feedback_loop_templates: all 5 default loops
+- [x] **T016** — Seed feedback_loop_templates: all 5 default loops
   - refs: D010, D025
   - deps: T013
   - INSERT: learning_loop (balancing), worker_skill_progression (reinforcing), dynamic_pricing (balancing), pipeline_regulation (balancing), business_compounding (reinforcing). Define observation, evaluation_criteria, available_actions, data_to_include per Systems Framework Section 7.
 
-- [ ] **T017** — Seed entities: Of Tomorrow company + platform business + app-builder project
+- [x] **T017** — Seed entities: Of Tomorrow company + platform business + app-builder project
   - refs: D016, D018
   - deps: T003, T013
   - INSERT foundational entities. Create contains edges.
 
-- [ ] **T018** — Seed entities: all decisions D001-D032 as decision-type entities
+- [x] **T018** — Seed entities: all decisions D001-D032 as decision-type entities
   - refs: D005, D026
   - deps: T017
   - INSERT each decision with short_id, attributes (statement, rationale, success_criteria), status = 'active'. Create contains and constrains edges.
 
-- [ ] **T019** — Seed entities: all tasks T001-T047 as task-type entities
+- [x] **T019** — Seed entities: all tasks T001-T047 as task-type entities
   - refs: D005, D027
   - deps: T018
   - INSERT each task with short_id, attributes (instructions, priority), status = 'pending'. Create contains, depends_on, and serves edges.
@@ -106,45 +106,45 @@
 
 ## Phase 2 — Core Libraries
 
-- [ ] **T020** — Initialize Next.js 15 project with TypeScript + Tailwind + shadcn/ui
+- [x] **T020** — Initialize Next.js 15 project with TypeScript + Tailwind + shadcn/ui
   - refs: D017, D032
   - deps: T001
   - create-next-app with app router + TypeScript + Tailwind. Add shadcn/ui, vitest, tsx, @supabase/supabase-js, ulid, ajv. Configure dark theme as default in Tailwind config and layout.
 
-- [ ] **T021** — Create config reader (src/lib/config.ts)
+- [x] **T021** — Create config reader (src/lib/config.ts)
   - refs: D001
   - deps: T020
 
-- [ ] **T022** — Create ULID helper (src/lib/ulid.ts)
+- [x] **T022** — Create ULID helper (src/lib/ulid.ts)
   - refs: D002
   - deps: T020
 
-- [ ] **T023** — Create path resolution module (src/lib/paths.ts)
+- [x] **T023** — Create path resolution module (src/lib/paths.ts)
   - refs: D021
   - deps: T020
   - Centralized resolveProjectRoot() with PROJECT_ROOT env support. Export path helpers. Tests.
 
-- [ ] **T024** — Create Supabase client with entity/edge helpers (src/lib/supabase.ts)
+- [x] **T024** — Create Supabase client with entity/edge helpers (src/lib/supabase.ts)
   - refs: D001, D003, D005, D006
   - deps: T021, T022
   - Typed client. Entity CRUD. Edge CRUD. Process helpers. All auto-scope by company_id. Tests.
 
-- [ ] **T025** — Create embedding helper (src/lib/embeddings.ts)
+- [x] **T025** — Create embedding helper (src/lib/embeddings.ts)
   - refs: D029
   - deps: T024
   - generateEmbedding(text). upsertEntityEmbedding(entityId). semanticSearch(query, options?). findSimilarEntities(entityId, limit?). Tests.
 
-- [ ] **T026** — Create JSON Schema validator (src/lib/schema-validator.ts)
+- [x] **T026** — Create JSON Schema validator (src/lib/schema-validator.ts)
   - refs: D004, D020
   - deps: T020
   - validateAttributes(schema, data). validateInputOutput(inputSchema, data). Primitive type enforcement. Tests.
 
-- [ ] **T027** — Create file storage helper (src/lib/file-storage.ts)
+- [x] **T027** — Create file storage helper (src/lib/file-storage.ts)
   - refs: D030
   - deps: T024
   - uploadEntityFile(entityId, file, filename). isLargePayload(data). storeInputOutput(entityId, field, data) — auto-routes inline vs file storage. Markdown for large text. Tests.
 
-- [ ] **T028** — Create prediction enforcement middleware (src/lib/prediction-guard.ts)
+- [x] **T028** — Create prediction enforcement middleware (src/lib/prediction-guard.ts)
   - refs: D007
   - deps: T024
   - canTransitionStatus(entity, newStatus). Checks requires_prediction + is_executing. Prediction immutability. Tests.
@@ -153,17 +153,17 @@
 
 ## Phase 3 — Sync System
 
-- [ ] **T029** — Build pull-sync (src/sync/pull.ts)
+- [x] **T029** — Build pull-sync (src/sync/pull.ts)
   - refs: D024, D023
   - deps: T024
   - Pull task and decision entities via contains edges. Generate tasks.md and decisions.md. Create .logs/. Maintain id-map.json. Standalone: npx tsx src/sync/pull.ts.
 
-- [ ] **T030** — Build push-sync (src/sync/push.ts)
+- [x] **T030** — Build push-sync (src/sync/push.ts)
   - refs: D024, D023, D029
   - deps: T024, T025, T029
   - Read .logs/. Parse results. Update entity status. Call upsertEntityEmbedding() on changes. Drift detection + mutex. Standalone: npx tsx src/sync/push.ts. Tests.
 
-- [ ] **T031** — Build TypeScript loop runner (src/loop.ts)
+- [x] **T031** — Build TypeScript loop runner (src/loop.ts)
   - refs: D022
   - deps: T029, T030
   - Pull-sync → find eligible → claim → create worktree → spawn Claude Code (fire-and-forget). MAX_PARALLEL, --max-tasks, --max-iterations.
@@ -261,25 +261,3 @@
   - JSON Schema visual builder for attribute/input/output schemas. Primitive type dropdown. Lifecycle state editor. Form preview.
 
 ---
-
-## Notes for Development
-
-### Bootstrap sequence:
-1. T001-T012: Database tables, pgvector, entity_history, storage bucket (manual via MCP)
-2. T013-T019: Seed data including decisions and tasks as entities
-3. T020-T028: Core libraries
-4. T029-T032: Sync system + loop + watcher (app-builder becomes self-building)
-5. T033-T042: Web UI (built by the app-builder itself)
-6. T043-T047: Advanced features
-
-### Key learnings from v1:
-- Centralize path resolution EARLY (T023)
-- Post-sync commit in watcher prevents sync-state merge conflicts
-- Fire-and-forget spawner with worktree counting > process handle tracking
-- Log files as sole completion signal
-- Bulk creation tools are essential meta-tooling
-- Dashboard is the most-visited page
-- Generate embeddings on push-sync to keep vectors current
-- Dynamic forms from schemas serve double duty: entity creation AND process step input
-- Large payloads as markdown files in object storage, not inline JSONB
-- Dark theme default — set in scaffolding, not as an afterthought
