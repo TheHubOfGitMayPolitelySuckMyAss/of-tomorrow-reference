@@ -42,6 +42,45 @@ function companyId(): string {
   return getConfig().company_id;
 }
 
+// ── Pagination ───────────────────────────────────────────────
+
+export const PAGE_SIZE = 1000;
+
+/** A query builder with .range() that resolves to { data, error }. */
+interface RangeableQuery<T> {
+  range(from: number, to: number): PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+}
+
+/**
+ * Fetch all rows from a query using pagination.
+ * Supabase returns max 1000 rows by default. This fetches in batches
+ * of PAGE_SIZE using .range(from, to) until fewer rows than PAGE_SIZE
+ * are returned, indicating we've reached the end.
+ *
+ * @param buildQuery - Function that returns a fresh query builder each call.
+ *   Must NOT include .range() — paginatedQuery adds it.
+ */
+export async function paginatedQuery<T>(
+  buildQuery: () => RangeableQuery<T>,
+): Promise<T[]> {
+  const allRows: T[] = [];
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await buildQuery().range(offset, offset + PAGE_SIZE - 1);
+
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) break;
+
+    allRows.push(...data);
+
+    if (data.length < PAGE_SIZE) break;
+    offset += PAGE_SIZE;
+  }
+
+  return allRows;
+}
+
 // ── Entity CRUD ──────────────────────────────────────────────
 
 export async function createEntity(
@@ -194,37 +233,28 @@ export async function getEdgesForEntity(
   const cid = companyId();
 
   if (direction === "source") {
-    const { data, error } = await client
-      .from("edges")
-      .select()
-      .eq("source_id", entityId)
-      .eq("company_id", cid);
-    if (error) throw new Error(`getEdgesForEntity failed: ${error.message}`);
-    return data || [];
+    return paginatedQuery(() =>
+      client.from("edges").select().eq("source_id", entityId).eq("company_id", cid)
+    );
   }
 
   if (direction === "target") {
-    const { data, error } = await client
-      .from("edges")
-      .select()
-      .eq("target_id", entityId)
-      .eq("company_id", cid);
-    if (error) throw new Error(`getEdgesForEntity failed: ${error.message}`);
-    return data || [];
+    return paginatedQuery(() =>
+      client.from("edges").select().eq("target_id", entityId).eq("company_id", cid)
+    );
   }
 
   // both directions
-  const [sourceResult, targetResult] = await Promise.all([
-    client.from("edges").select().eq("source_id", entityId).eq("company_id", cid),
-    client.from("edges").select().eq("target_id", entityId).eq("company_id", cid),
+  const [sourceEdges, targetEdges] = await Promise.all([
+    paginatedQuery(() =>
+      client.from("edges").select().eq("source_id", entityId).eq("company_id", cid)
+    ),
+    paginatedQuery(() =>
+      client.from("edges").select().eq("target_id", entityId).eq("company_id", cid)
+    ),
   ]);
 
-  if (sourceResult.error)
-    throw new Error(`getEdgesForEntity failed: ${sourceResult.error.message}`);
-  if (targetResult.error)
-    throw new Error(`getEdgesForEntity failed: ${targetResult.error.message}`);
-
-  return [...(sourceResult.data || []), ...(targetResult.data || [])];
+  return [...sourceEdges, ...targetEdges];
 }
 
 export async function deleteEdge(id: string): Promise<void> {
@@ -255,14 +285,9 @@ export async function getEntityTemplate(id: string): Promise<EntityTemplate | nu
 
 export async function listEntityTemplates(): Promise<EntityTemplate[]> {
   const client = getSupabaseClient();
-  const { data, error } = await client
-    .from("entity_templates")
-    .select()
-    .eq("company_id", companyId())
-    .order("name");
-
-  if (error) throw new Error(`listEntityTemplates failed: ${error.message}`);
-  return data || [];
+  return paginatedQuery(() =>
+    client.from("entity_templates").select().eq("company_id", companyId()).order("name")
+  );
 }
 
 export async function getEdgeTemplate(id: string): Promise<EdgeTemplate | null> {
@@ -281,14 +306,9 @@ export async function getEdgeTemplate(id: string): Promise<EdgeTemplate | null> 
 
 export async function listEdgeTemplates(): Promise<EdgeTemplate[]> {
   const client = getSupabaseClient();
-  const { data, error } = await client
-    .from("edge_templates")
-    .select()
-    .eq("company_id", companyId())
-    .order("name");
-
-  if (error) throw new Error(`listEdgeTemplates failed: ${error.message}`);
-  return data || [];
+  return paginatedQuery(() =>
+    client.from("edge_templates").select().eq("company_id", companyId()).order("name")
+  );
 }
 
 // ── Task claiming ─────────────────────────────────────────────
@@ -320,11 +340,7 @@ export async function claimTask(
 
 export async function listAllEdges(): Promise<Edge[]> {
   const client = getSupabaseClient();
-  const { data, error } = await client
-    .from("edges")
-    .select()
-    .eq("company_id", companyId());
-
-  if (error) throw new Error(`listAllEdges failed: ${error.message}`);
-  return data || [];
+  return paginatedQuery(() =>
+    client.from("edges").select().eq("company_id", companyId())
+  );
 }
