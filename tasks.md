@@ -298,7 +298,7 @@
   - deps: T031, T032
   - Worktrees created by loop.ts lack .oftomorrow/config.json and node_modules, causing test failures and build errors in agents. Fix: (1) After creating worktree, symlink .oftomorrow/config.json from parent project root into the worktree. (2) After creating worktree, run npm install (or symlink node_modules) so dependencies like @xyflow/react are available. (3) Consider symlinking rather than copying to keep worktrees lightweight. Test that agents can run npm test and npm run build in worktrees without errors.
 
-- [ ] **T056** — Add pagination to pull-sync Supabase queries
+- [x] **T056** — Add pagination to pull-sync Supabase queries
   - refs: D001
   - deps: T029
   - Supabase returns max 1000 rows by default. Pull-sync queries for tasks, decisions, and edges have no .limit() or pagination. If a company exceeds 1000 of any type, data is silently truncated. Add pagination loop to all pull-sync queries — fetch in batches of 1000 using .range(from, to) until no more rows returned. Also applies to push-sync entity lookups and any other unbounded queries in supabase.ts helpers.
