@@ -270,7 +270,7 @@
   - deps: T023, T021
   - The old app-builder iterated 3 times on this (T058, T068, T080). Fix resolveProjectRoot() in paths.ts to walk up the directory tree and find the outermost .oftomorrow/config.json. This is critical for submodule installs where cwd is /dev but config is in parent. Remove the duplicate resolveProjectRoot() in config.ts — import from paths.ts instead. Add devToolRoot() helper (always cwd) distinct from projectPath() (outermost config ancestor). Update the build API route (T041) to use devToolRoot for locating loop.ts. Reference old app-builder src/lib/paths.ts for the battle-tested implementation. Add tests including macOS /var → /private/var realpathSync edge case.
 
-- [ ] **T050** — Harden Supabase client with company_id scoping
+- [x] **T050** — Harden Supabase client with company_id scoping
   - refs: D016
   - deps: T024
   - Fix security gaps in src/lib/supabase.ts. (1) Add company_id scoping to getEntity(), deleteEntity(), updateEntity(), deleteEdge() — all currently filter only by id, bypassing tenant isolation. (2) Add a comment/guard warning that this module uses the service role key (secret_key) and must NEVER be imported from client components. Consider splitting into supabase-server.ts (service role for sync/CLI) and supabase-client.ts (publishable key for browser). (3) Add .neq(status, newStatus) guard to status update queries to prevent duplicate trigger fires.
