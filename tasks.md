@@ -217,7 +217,7 @@
   - deps: T024, T025, T033
   - Chat with persistent sessions. Project context (decisions, tasks, recent changes). Semantic search integration. Entity/edge creation via function calling.
 
-- [ ] **T041** — Build build runner page
+- [x] **T041** — Build build runner page
   - refs: D022, D017
   - deps: T031, T033
   - Run Next Task / Run All Eligible buttons. Spawn loop.ts via API route. Stream stdout/stderr via SSE. Terminal display with ANSI colors. Persist output. Push-sync on completion.
