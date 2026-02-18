@@ -260,7 +260,7 @@
   - deps: T037
   - JSON Schema visual builder for attribute/input/output schemas. Primitive type dropdown. Lifecycle state editor. Form preview.
 
-- [ ] **T048** — LLM-based merge conflict resolution in watcher
+- [x] **T048** — LLM-based merge conflict resolution in watcher
   - refs: D022, D033
   - deps: T032
   - Replace the naive theirs-wins conflict resolution in watcher.ts with LLM-based resolution using Claude Code. Reference the old app-builder implementation at ../app-builder/src/watcher.ts. Key steps: (1) Detect conflicts via git status --porcelain (UU/AA/DD/DU/UD markers). (2) Read full conflicted file contents with conflict markers. (3) Read the task log file for context on what the branch was doing. (4) Spawn claude with -p prompt explaining both sides of each conflict, the task context, and instructions to edit files only (no git commands). Use --max-turns 10 and --dangerously-skip-permissions. (5) Validate resolution: check no conflict markers remain, run tsc --noEmit. (6) If valid, git add -A and commit. (7) If invalid, git merge --abort and leave worktree intact for manual resolution. (8) Create safety branch pre-resolve-{taskId} before attempting, delete on success. (9) Controllable via WATCHER_AUTO_RESOLVE env var (default true). Export parseConflictedFiles and isAutoResolveEnabled for testing.
