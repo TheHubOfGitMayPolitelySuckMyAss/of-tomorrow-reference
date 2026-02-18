@@ -294,7 +294,7 @@
   - deps: T029, T030, T032
   - Code quality cleanup: (1) Extract shared parseResult() into src/lib/log-parser.ts — currently duplicated in watcher.ts and push.ts. Both should import from shared module. (2) Remove duplicate resolveProjectRoot() from config.ts (covered by T049 but list here for tracking). (3) Add exclude pattern for worktrees/ to vitest.config.ts — currently runs tests from active worktrees doubling the count. (4) Add pull-sync tests — this is the most critical sync file with zero coverage. Test task/decision markdown generation, id-map output, edge case handling. (5) Remove hardcoded phase ranges in pull-sync groupByPhase. (6) Remove worktree path from agent spawn prompt — agent already has cwd set, absolute path causes confusion.
 
-- [ ] **T055** — Fix worktree environment: config.json, node_modules, npm install
+- [x] **T055** — Fix worktree environment: config.json, node_modules, npm install
   - deps: T031, T032
   - Worktrees created by loop.ts lack .oftomorrow/config.json and node_modules, causing test failures and build errors in agents. Fix: (1) After creating worktree, symlink .oftomorrow/config.json from parent project root into the worktree. (2) After creating worktree, run npm install (or symlink node_modules) so dependencies like @xyflow/react are available. (3) Consider symlinking rather than copying to keep worktrees lightweight. Test that agents can run npm test and npm run build in worktrees without errors.
 
