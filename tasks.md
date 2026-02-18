@@ -192,7 +192,7 @@
   - deps: T024, T033
   - Generic list for any template type. Filter by status and template. Sort. Real-time subscription. Click row → detail.
 
-- [ ] **T036** — Build entity detail page
+- [x] **T036** — Build entity detail page
   - refs: D005, D007, D017, D030
   - deps: T035, T026, T027
   - Dynamic attribute rendering from template schema. File download for large payloads. Entity history timeline. Learning loop fields. Connected edges grouped by type. Note creation (note entity + annotates edge). Prediction guard on status transitions.
