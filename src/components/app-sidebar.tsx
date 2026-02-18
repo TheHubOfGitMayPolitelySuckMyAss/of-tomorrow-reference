@@ -12,6 +12,7 @@ import {
   Settings,
   Play,
   BarChart3,
+  RefreshCw,
 } from "lucide-react"
 
 import {
@@ -33,6 +34,7 @@ const navItems = [
   { title: "Processes", href: "/processes", icon: Workflow },
   { title: "Graph", href: "/graph", icon: Network },
   { title: "Stocks", href: "/stocks", icon: BarChart3 },
+  { title: "Loops", href: "/feedback-loops", icon: RefreshCw },
   { title: "Build", href: "/build", icon: Play },
   { title: "Logs", href: "/logs", icon: ScrollText },
   { title: "Chat", href: "/chat", icon: MessageSquare },
