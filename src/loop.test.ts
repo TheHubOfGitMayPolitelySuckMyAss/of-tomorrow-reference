@@ -1,7 +1,28 @@
-import { describe, it, expect } from "vitest";
-import { findEligibleTasks } from "./loop";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { findEligibleTasks, parseTasksMd, computeSpawnPlan } from "./loop";
 
-describe("loop", () => {
+// Mock the paths module so parseTasksMd reads our test content
+vi.mock("./lib/paths", () => ({
+  tasksPath: () => "/tmp/test-tasks.md",
+  worktreesDir: () => "/tmp/test-worktrees",
+  projectPath: () => "/tmp/test-project",
+}));
+
+// Mock fs so we control what parseTasksMd reads
+vi.mock("fs", async () => {
+  const actual = await vi.importActual<typeof import("fs")>("fs");
+  return {
+    ...actual,
+    existsSync: vi.fn(),
+    readFileSync: vi.fn(),
+    readdirSync: vi.fn(() => []),
+    statSync: vi.fn(),
+  };
+});
+
+import { existsSync, readFileSync } from "fs";
+
+describe("findEligibleTasks", () => {
   const tasks = [
     { shortId: "T001", name: "First", completed: true, deps: [] },
     { shortId: "T002", name: "Second", completed: false, deps: ["T001"] },
@@ -36,5 +57,132 @@ describe("loop", () => {
       { shortId: "T002", name: "Second", completed: false, deps: ["T001"] },
     ];
     expect(findEligibleTasks(allBlocked)).toHaveLength(0);
+  });
+});
+
+describe("parseTasksMd", () => {
+  beforeEach(() => {
+    vi.mocked(existsSync).mockReturnValue(true);
+  });
+
+  it("returns empty array when tasks.md does not exist", () => {
+    vi.mocked(existsSync).mockReturnValue(false);
+    expect(parseTasksMd()).toEqual([]);
+  });
+
+  it("parses unchecked tasks", () => {
+    vi.mocked(readFileSync).mockReturnValue(
+      "# Tasks\n\n- [ ] **T001** — Build the thing\n"
+    );
+    const tasks = parseTasksMd();
+    expect(tasks).toEqual([
+      { shortId: "T001", name: "Build the thing", completed: false, deps: [] },
+    ]);
+  });
+
+  it("parses checked tasks", () => {
+    vi.mocked(readFileSync).mockReturnValue(
+      "- [x] **T001** — Already done\n"
+    );
+    const tasks = parseTasksMd();
+    expect(tasks[0].completed).toBe(true);
+  });
+
+  it("parses deps line", () => {
+    vi.mocked(readFileSync).mockReturnValue(
+      "- [ ] **T003** — Depends on others\n  - deps: T001, T002\n"
+    );
+    const tasks = parseTasksMd();
+    expect(tasks[0].deps).toEqual(["T001", "T002"]);
+  });
+
+  it("parses multiple tasks with mixed state", () => {
+    vi.mocked(readFileSync).mockReturnValue(
+      [
+        "# Tasks",
+        "",
+        "- [x] **T001** — First task",
+        "- [ ] **T002** — Second task",
+        "  - deps: T001",
+        "- [ ] **T003** — Third task",
+        "  - deps: T001, T002",
+      ].join("\n")
+    );
+    const tasks = parseTasksMd();
+    expect(tasks).toHaveLength(3);
+    expect(tasks[0]).toEqual({ shortId: "T001", name: "First task", completed: true, deps: [] });
+    expect(tasks[1]).toEqual({ shortId: "T002", name: "Second task", completed: false, deps: ["T001"] });
+    expect(tasks[2]).toEqual({ shortId: "T003", name: "Third task", completed: false, deps: ["T001", "T002"] });
+  });
+
+  it("handles empty deps line", () => {
+    vi.mocked(readFileSync).mockReturnValue(
+      "- [ ] **T001** — No real deps\n  - deps: \n"
+    );
+    const tasks = parseTasksMd();
+    expect(tasks[0].deps).toEqual([]);
+  });
+});
+
+describe("computeSpawnPlan", () => {
+  const task = (id: string) => ({ shortId: id, name: `Task ${id}`, completed: false, deps: [] });
+
+  it("stops when no eligible and no active agents", () => {
+    const plan = computeSpawnPlan([], 0, 5, 999, 0);
+    expect(plan.shouldContinue).toBe(false);
+    expect(plan.toSpawn).toEqual([]);
+  });
+
+  it("continues when no eligible but agents are active", () => {
+    const plan = computeSpawnPlan([], 2, 5, 999, 0);
+    expect(plan.shouldContinue).toBe(true);
+    expect(plan.toSpawn).toEqual([]);
+  });
+
+  it("spawns eligible tasks up to available slots", () => {
+    const eligible = [task("T001"), task("T002"), task("T003")];
+    const plan = computeSpawnPlan(eligible, 0, 2, 999, 0);
+    expect(plan.toSpawn).toHaveLength(2);
+    expect(plan.toSpawn.map((t) => t.shortId)).toEqual(["T001", "T002"]);
+    expect(plan.shouldContinue).toBe(true);
+  });
+
+  it("respects maxTasks remaining", () => {
+    const eligible = [task("T001"), task("T002"), task("T003")];
+    // maxTasks=5, already spawned 4 → only 1 remaining
+    const plan = computeSpawnPlan(eligible, 0, 5, 5, 4);
+    expect(plan.toSpawn).toHaveLength(1);
+    expect(plan.shouldContinue).toBe(false); // hit max
+  });
+
+  it("continues when slots are full but tasks are eligible", () => {
+    const eligible = [task("T001")];
+    // 3 active, maxParallel=3 → 0 slots
+    const plan = computeSpawnPlan(eligible, 3, 3, 999, 0);
+    expect(plan.shouldContinue).toBe(true);
+    expect(plan.toSpawn).toEqual([]);
+  });
+
+  it("accounts for active agents when calculating slots", () => {
+    const eligible = [task("T001"), task("T002"), task("T003")];
+    // maxParallel=5, 3 active → 2 slots
+    const plan = computeSpawnPlan(eligible, 3, 5, 999, 0);
+    expect(plan.toSpawn).toHaveLength(2);
+  });
+
+  it("stops after hitting maxTasks exactly", () => {
+    const eligible = [task("T001"), task("T002")];
+    // maxTasks=3, already spawned 1 → 2 remaining, spawns 2 → total 3 = maxTasks
+    const plan = computeSpawnPlan(eligible, 0, 5, 3, 1);
+    expect(plan.toSpawn).toHaveLength(2);
+    expect(plan.shouldContinue).toBe(false);
+  });
+
+  it("takes the smaller of slots and remaining tasks", () => {
+    const eligible = [task("T001"), task("T002"), task("T003"), task("T004")];
+    // 2 slots available, but only 1 remaining in maxTasks budget
+    const plan = computeSpawnPlan(eligible, 3, 5, 2, 1);
+    expect(plan.toSpawn).toHaveLength(1);
+    expect(plan.shouldContinue).toBe(false);
   });
 });
