@@ -3,6 +3,7 @@ import { getSupabaseClient } from "../lib/supabase";
 import { getConfig } from "../lib/config";
 import { logsDir, projectPath } from "../lib/paths";
 import { upsertEntityEmbedding } from "../lib/embeddings";
+import { withRetry } from "../lib/retry";
 
 interface LogParseResult {
   shortId: string;
@@ -74,12 +75,19 @@ export async function pushSync(): Promise<void> {
       continue;
     }
 
+    const retryOpts = { onRetry: (err: unknown, attempt: number) => {
+      console.log(`[push-sync] Retry attempt ${attempt} for ${parsed.shortId}: ${err}`);
+    }};
+
     // Check current status to avoid unnecessary updates
-    const { data: current } = await client
-      .from("entities")
-      .select("status")
-      .eq("id", entityId)
-      .single();
+    const { data: current } = await withRetry(
+      () => client
+        .from("entities")
+        .select("status")
+        .eq("id", entityId)
+        .single(),
+      retryOpts,
+    );
 
     if (current?.status === newStatus) {
       skipped++;
@@ -87,13 +95,16 @@ export async function pushSync(): Promise<void> {
     }
 
     // Update entity status
-    const { error } = await client
-      .from("entities")
-      .update({
-        status: newStatus,
-        updated_at: Date.now(),
-      })
-      .eq("id", entityId);
+    const { error } = await withRetry(
+      () => client
+        .from("entities")
+        .update({
+          status: newStatus,
+          updated_at: Date.now(),
+        })
+        .eq("id", entityId),
+      retryOpts,
+    );
 
     if (error) {
       console.error(`[push-sync] Failed to update ${parsed.shortId}: ${error.message}`);
