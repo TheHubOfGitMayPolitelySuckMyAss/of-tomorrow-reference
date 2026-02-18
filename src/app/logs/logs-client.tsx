@@ -31,32 +31,10 @@ import {
 import type { Entity } from "@/lib/supabase";
 import { fetchTaskEntities } from "./actions";
 import type { TaskLog, LogAttempt } from "@/app/api/logs/route";
+import { StatusBadge } from "@/components/status-badge";
+import { formatDateTime } from "@/lib/format-utils";
 
 const PAGE_SIZE = 50;
-
-function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function StatusBadge({ status }: { status: string | null }) {
-  if (!status) return <Badge variant="outline">—</Badge>;
-  const variants: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-    completed: "default",
-    pending: "secondary",
-    in_progress: "secondary",
-    failed: "destructive",
-  };
-  return (
-    <Badge variant={variants[status] ?? "outline"}>
-      {status.replace(/_/g, " ")}
-    </Badge>
-  );
-}
 
 function ResultBadge({ status }: { status: string }) {
   switch (status) {

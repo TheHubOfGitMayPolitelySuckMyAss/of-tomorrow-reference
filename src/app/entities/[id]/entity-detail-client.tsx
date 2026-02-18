@@ -35,6 +35,8 @@ import type { Entity, EntityTemplate, Edge, EdgeTemplate } from "@/lib/supabase"
 import type { Tables } from "@/lib/database.types";
 import type { Json } from "@/lib/database.types";
 import { updateEntityStatus, createNote, fetchEntityDetail } from "./actions";
+import { StatusBadge } from "@/components/status-badge";
+import { formatDateTime } from "@/lib/format-utils";
 
 type EntityHistory = Tables<"entity_history">;
 
@@ -54,15 +56,6 @@ function formatDate(epochMs: number): string {
   });
 }
 
-function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 function formatTimestamp(ts: string | null): string {
   if (!ts) return "—";
   return new Date(ts).toLocaleString("en-US", {
@@ -71,33 +64,6 @@ function formatTimestamp(ts: string | null): string {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-const statusVariants: Record<
-  string,
-  "default" | "secondary" | "destructive" | "outline"
-> = {
-  active: "default",
-  completed: "default",
-  done: "default",
-  pending: "secondary",
-  draft: "secondary",
-  in_progress: "secondary",
-  failed: "destructive",
-  killed: "destructive",
-  rejected: "destructive",
-  challenged: "outline",
-  revised: "outline",
-  ab_testing: "outline",
-};
-
-function StatusBadge({ status }: { status: string | null }) {
-  if (!status) return <Badge variant="outline">—</Badge>;
-  return (
-    <Badge variant={statusVariants[status] ?? "outline"}>
-      {status.replace(/_/g, " ")}
-    </Badge>
-  );
 }
 
 function isFileReference(

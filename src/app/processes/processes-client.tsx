@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -31,43 +30,13 @@ import {
 } from "lucide-react";
 import type { Process, ProcessTemplate } from "./actions";
 import { fetchProcesses } from "./actions";
+import { StatusBadge } from "@/components/status-badge";
+import { formatDateTime } from "@/lib/format-utils";
 
 const PAGE_SIZE = 50;
 
 type SortField = "name" | "status" | "completion_pct" | "created_at" | "updated_at";
 type SortDir = "asc" | "desc";
-
-function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function StatusBadge({ status }: { status: string | null }) {
-  if (!status) return <Badge variant="outline">—</Badge>;
-
-  const variants: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-    active: "default",
-    completed: "default",
-    running: "default",
-    pending: "secondary",
-    draft: "secondary",
-    paused: "secondary",
-    waiting: "secondary",
-    failed: "destructive",
-    cancelled: "destructive",
-    handed_off: "outline",
-  };
-
-  return (
-    <Badge variant={variants[status] ?? "outline"}>
-      {status.replace(/_/g, " ")}
-    </Badge>
-  );
-}
 
 function CompletionBar({ pct }: { pct: number | null }) {
   const value = pct ?? 0;

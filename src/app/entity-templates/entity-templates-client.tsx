@@ -21,18 +21,10 @@ import {
 } from "lucide-react";
 import type { EntityTemplate } from "./actions";
 import { fetchEntityTemplatesList } from "./actions";
+import { formatDateTime } from "@/lib/format-utils";
 
 type SortField = "name" | "slug" | "requires_prediction" | "updated_at";
 type SortDir = "asc" | "desc";
-
-function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 function countSchemaProps(schema: unknown): number {
   if (!schema || typeof schema !== "object") return 0;

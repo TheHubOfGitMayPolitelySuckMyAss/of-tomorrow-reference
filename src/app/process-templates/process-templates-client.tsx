@@ -21,18 +21,10 @@ import {
 } from "lucide-react";
 import type { ProcessTemplate } from "./actions";
 import { fetchProcessTemplatesList } from "./actions";
+import { formatDateTime } from "@/lib/format-utils";
 
 type SortField = "name" | "version" | "is_sop" | "created_at" | "updated_at";
 type SortDir = "asc" | "desc";
-
-function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 interface StepDef {
   id: string;

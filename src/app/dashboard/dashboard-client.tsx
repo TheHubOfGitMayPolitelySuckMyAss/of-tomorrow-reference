@@ -37,52 +37,8 @@ import type {
 } from "./actions";
 import { fetchDashboardData, searchEntities } from "./actions";
 import type { EntityTemplate } from "@/lib/supabase";
-
-function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function formatRelativeTime(epochMs: number): string {
-  const diff = Date.now() - epochMs;
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(epochMs).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function StatusBadge({ status }: { status: string | null }) {
-  if (!status) return <Badge variant="outline">—</Badge>;
-  const variants: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-    active: "default",
-    completed: "default",
-    done: "default",
-    pending: "secondary",
-    draft: "secondary",
-    in_progress: "secondary",
-    executing: "secondary",
-    hypothesis: "secondary",
-    failed: "destructive",
-    killed: "destructive",
-    rejected: "destructive",
-    challenged: "outline",
-    revised: "outline",
-    ab_testing: "outline",
-  };
-  return (
-    <Badge variant={variants[status] ?? "outline"}>
-      {status.replace(/_/g, " ")}
-    </Badge>
-  );
-}
+import { StatusBadge } from "@/components/status-badge";
+import { formatDateTime, formatRelativeTime } from "@/lib/format-utils";
 
 function StatusBar({ counts, total }: { counts: StatusCount[]; total: number }) {
   if (total === 0) return <div className="text-sm text-muted-foreground">No data</div>;

@@ -34,6 +34,8 @@ import {
   updateProcessHandoff,
 } from "./actions";
 import type { Json } from "@/lib/database.types";
+import { StatusBadge } from "@/components/status-badge";
+import { formatDateTime } from "@/lib/format-utils";
 
 // ── Types ────────────────────────────────────────────────────
 
@@ -54,40 +56,6 @@ function formatDate(epochMs: number): string {
     day: "numeric",
     year: "numeric",
   });
-}
-
-function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-const statusVariants: Record<
-  string,
-  "default" | "secondary" | "destructive" | "outline"
-> = {
-  active: "default",
-  completed: "default",
-  running: "default",
-  pending: "secondary",
-  draft: "secondary",
-  paused: "secondary",
-  waiting: "secondary",
-  failed: "destructive",
-  cancelled: "destructive",
-  handed_off: "outline",
-};
-
-function StatusBadge({ status }: { status: string | null }) {
-  if (!status) return <Badge variant="outline">—</Badge>;
-  return (
-    <Badge variant={statusVariants[status] ?? "outline"}>
-      {status.replace(/_/g, " ")}
-    </Badge>
-  );
 }
 
 function CompletionBar({ pct }: { pct: number | null }) {

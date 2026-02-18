@@ -49,16 +49,9 @@ import {
   promoteToSop,
 } from "./actions";
 
-// ── Helpers ──────────────────────────────────────────────────
+import { formatDateTime } from "@/lib/format-utils";
 
-function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+// ── Helpers ──────────────────────────────────────────────────
 
 function generateStepId(): string {
   return `step_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;

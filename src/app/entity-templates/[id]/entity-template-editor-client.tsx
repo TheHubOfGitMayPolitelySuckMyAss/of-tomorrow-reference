@@ -92,16 +92,9 @@ const PRIMITIVE_TYPES = [
 
 const ALL_TYPES = [...PRIMITIVE_TYPES, "object", "array"];
 
-// ── Helpers ────────────────────────────────────────────────────
+import { formatDateTime } from "@/lib/format-utils";
 
-function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+// ── Helpers ────────────────────────────────────────────────────
 
 function schemaToProperties(schema: unknown): PropertyDef[] {
   if (!schema || typeof schema !== "object") return [];
