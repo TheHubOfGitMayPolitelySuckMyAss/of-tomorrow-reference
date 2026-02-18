@@ -202,7 +202,7 @@
   - deps: T036, T026, T027
   - Dynamic form from template attribute_schema. Primitive type → input mapping (string→text, number→number, boolean→checkbox, date→datepicker, url→url, file types→upload). Nested objects/arrays with expandable sections. Auto-assign next short_id. Bulk creation via markdown textarea. Same forms used for process step input collection from humans.
 
-- [ ] **T038** — Build process list and detail pages
+- [x] **T038** — Build process list and detail pages
   - refs: D008, D017
   - deps: T024, T033
   - Process list: template name, status, current step, completion %. Detail: step-by-step view with entity links, routing decisions with LLM reasoning. Actions: pause, resume, hand off.
