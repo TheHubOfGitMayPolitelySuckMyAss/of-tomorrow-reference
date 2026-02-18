@@ -1,5 +1,5 @@
 import { writeFileSync, mkdirSync, existsSync } from "fs";
-import { getSupabaseClient } from "../lib/supabase";
+import { getSupabaseClient, paginatedQuery } from "../lib/supabase";
 import { getConfig } from "../lib/config";
 import { tasksPath, decisionsPath, logsDir, projectPath } from "../lib/paths";
 import { withRetry } from "../lib/retry";
@@ -27,88 +27,88 @@ export async function pullSync(): Promise<void> {
     console.log(`[pull-sync] Retry attempt ${attempt} after error: ${err}`);
   }};
 
-  // Fetch all decision entities
-  const { data: decisions, error: decErr } = await withRetry(
-    () => client
-      .from("entities")
-      .select()
-      .eq("company_id", companyId)
-      .eq("template_id", "tmpl_decision")
-      .order("short_id"),
+  // Fetch all decision entities (paginated — Supabase caps at 1000 rows)
+  const decisions = await withRetry(
+    () => paginatedQuery(() =>
+      client
+        .from("entities")
+        .select()
+        .eq("company_id", companyId)
+        .eq("template_id", "tmpl_decision")
+        .order("short_id")
+    ),
     retryOpts,
   );
 
-  if (decErr) throw new Error(`Failed to fetch decisions: ${decErr.message}`);
-
-  // Fetch all task entities
-  const { data: tasks, error: taskErr } = await withRetry(
-    () => client
-      .from("entities")
-      .select()
-      .eq("company_id", companyId)
-      .eq("template_id", "tmpl_task")
-      .order("short_id"),
+  // Fetch all task entities (paginated)
+  const tasks = await withRetry(
+    () => paginatedQuery(() =>
+      client
+        .from("entities")
+        .select()
+        .eq("company_id", companyId)
+        .eq("template_id", "tmpl_task")
+        .order("short_id")
+    ),
     retryOpts,
   );
 
-  if (taskErr) throw new Error(`Failed to fetch tasks: ${taskErr.message}`);
-
-  // Fetch depends_on edges for task dependencies
-  const { data: depEdges, error: depErr } = await withRetry(
-    () => client
-      .from("edges")
-      .select()
-      .eq("company_id", companyId)
-      .eq("template_id", "etmpl_depends_on"),
+  // Fetch depends_on edges for task dependencies (paginated)
+  const depEdges = await withRetry(
+    () => paginatedQuery(() =>
+      client
+        .from("edges")
+        .select()
+        .eq("company_id", companyId)
+        .eq("template_id", "etmpl_depends_on")
+    ),
     retryOpts,
   );
 
-  if (depErr) throw new Error(`Failed to fetch dependency edges: ${depErr.message}`);
-
-  // Fetch serves edges for task refs
-  const { data: servesEdges, error: srvErr } = await withRetry(
-    () => client
-      .from("edges")
-      .select()
-      .eq("company_id", companyId)
-      .eq("template_id", "etmpl_serves"),
+  // Fetch serves edges for task refs (paginated)
+  const servesEdges = await withRetry(
+    () => paginatedQuery(() =>
+      client
+        .from("edges")
+        .select()
+        .eq("company_id", companyId)
+        .eq("template_id", "etmpl_serves")
+    ),
     retryOpts,
   );
 
-  if (srvErr) throw new Error(`Failed to fetch serves edges: ${srvErr.message}`);
-
-  // Fetch constrains edges for decision refs
-  const { data: constrainsEdges, error: conErr } = await withRetry(
-    () => client
-      .from("edges")
-      .select()
-      .eq("company_id", companyId)
-      .eq("template_id", "etmpl_constrains"),
+  // Fetch constrains edges for decision refs (paginated)
+  const constrainsEdges = await withRetry(
+    () => paginatedQuery(() =>
+      client
+        .from("edges")
+        .select()
+        .eq("company_id", companyId)
+        .eq("template_id", "etmpl_constrains")
+    ),
     retryOpts,
   );
-
-  if (conErr) throw new Error(`Failed to fetch constrains edges: ${conErr.message}`);
 
   // Build lookup maps
   const entityById = new Map<string, Entity>();
-  for (const d of decisions || []) entityById.set(d.id, d);
-  for (const t of tasks || []) entityById.set(t.id, t);
+  for (const d of decisions) entityById.set(d.id, d);
+  for (const t of tasks) entityById.set(t.id, t);
 
-  const depsForTask = buildDepsMap(depEdges || [], entityById);
+  const depsForTask = buildDepsMap(depEdges, entityById);
   const refsForTask = buildRefsMap(
-    [...(servesEdges || []), ...(constrainsEdges || [])],
+    [...servesEdges, ...constrainsEdges],
     entityById
   );
 
   // Generate decisions.md
-  const decisionsContent = generateDecisionsMd(decisions || []);
+  const decisionsContent = generateDecisionsMd(decisions);
   writeFileSync(decisionsPath(), decisionsContent);
-  console.log(`[pull-sync] Wrote decisions.md (${(decisions || []).length} decisions)`);
+  console.log(`[pull-sync] Wrote decisions.md (${decisions.length} decisions)`);
 
   // Generate tasks.md
-  const tasksContent = generateTasksMd(tasks || [], depsForTask, refsForTask);
+  const tasksContent = generateTasksMd(tasks, depsForTask, refsForTask);
   writeFileSync(tasksPath(), tasksContent);
-  console.log(`[pull-sync] Wrote tasks.md (${(tasks || []).length} tasks)`);
+  console.log(`[pull-sync] Wrote tasks.md (${tasks.length} tasks)`);
 
   // Ensure .logs/ exists
   const logs = logsDir();
@@ -119,10 +119,10 @@ export async function pullSync(): Promise<void> {
 
   // Write id-map.json
   const idMap: IdMap = {};
-  for (const d of decisions || []) {
+  for (const d of decisions) {
     if (d.short_id) idMap[d.short_id] = d.id;
   }
-  for (const t of tasks || []) {
+  for (const t of tasks) {
     if (t.short_id) idMap[t.short_id] = t.id;
   }
   writeFileSync(projectPath("id-map.json"), JSON.stringify(idMap, null, 2));
