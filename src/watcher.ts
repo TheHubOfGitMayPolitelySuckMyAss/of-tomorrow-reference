@@ -3,133 +3,11 @@ import { execSync, spawn } from "child_process";
 import { resolve } from "path";
 import { pushSync } from "./sync/push";
 import { pullSync } from "./sync/pull";
-import { projectPath, logsDir } from "./lib/paths";
+import { worktreesDir, projectPath, logsDir } from "./lib/paths";
+import { parseResult } from "./lib/log-parser";
 
 const AUTO_RESOLVE_MAX_TURNS = 10;
 const TSC_TIMEOUT_MS = 60_000;
-
-// --- Stale code detection ---
-
-/**
- * Key source files to monitor for changes.
- * If any of these change while the watcher is running, we warn about stale code.
- */
-export const WATCHED_SOURCE_FILES = [
-  "src/watcher.ts",
-  "src/sync/push.ts",
-  "src/sync/pull.ts",
-  "src/lib/supabase.ts",
-];
-
-export interface MtimeSnapshot {
-  [filePath: string]: number; // mtime in ms
-}
-
-/**
- * Snapshot the mtime of key source files at startup.
- * Files that don't exist are silently skipped.
- */
-export function snapshotSourceMtimes(root: string): MtimeSnapshot {
-  const snapshot: MtimeSnapshot = {};
-  for (const relPath of WATCHED_SOURCE_FILES) {
-    const fullPath = resolve(root, relPath);
-    if (existsSync(fullPath)) {
-      snapshot[relPath] = statSync(fullPath).mtimeMs;
-    }
-  }
-  return snapshot;
-}
-
-/**
- * Compare current mtimes against a startup snapshot.
- * Returns a list of files that have changed since the snapshot was taken.
- */
-export function detectStaleSourceFiles(root: string, snapshot: MtimeSnapshot): string[] {
-  const changed: string[] = [];
-  for (const relPath of WATCHED_SOURCE_FILES) {
-    const fullPath = resolve(root, relPath);
-    if (!existsSync(fullPath)) continue;
-    const currentMtime = statSync(fullPath).mtimeMs;
-    const snapshotMtime = snapshot[relPath];
-    if (snapshotMtime !== undefined && currentMtime !== snapshotMtime) {
-      changed.push(relPath);
-    }
-  }
-  return changed;
-}
-
-/**
- * Print a large colorful ANSI warning about stale source files.
- */
-export function printStaleCodeWarning(changedFiles: string[]): void {
-  const RED = "\x1b[31m";
-  const YELLOW = "\x1b[33m";
-  const BOLD = "\x1b[1m";
-  const RESET = "\x1b[0m";
-  const BG_RED = "\x1b[41m";
-  const WHITE = "\x1b[37m";
-
-  console.warn("");
-  console.warn(`${BG_RED}${WHITE}${BOLD}${"=".repeat(70)}${RESET}`);
-  console.warn(`${BG_RED}${WHITE}${BOLD}  STALE CODE DETECTED — watcher source files changed on disk          ${RESET}`);
-  console.warn(`${BG_RED}${WHITE}${BOLD}  Restart the watcher to pick up changes.                             ${RESET}`);
-  console.warn(`${BG_RED}${WHITE}${BOLD}${"=".repeat(70)}${RESET}`);
-  console.warn("");
-  console.warn(`${YELLOW}${BOLD}  Changed files:${RESET}`);
-  for (const file of changedFiles) {
-    console.warn(`${RED}    - ${file}${RESET}`);
-  }
-  console.warn("");
-}
-
-// --- Worktree discovery via git worktree list --porcelain ---
-
-export interface WorktreeInfo {
-  path: string;
-  branch: string;
-  shortId: string;
-}
-
-/**
- * Parse `git worktree list --porcelain` output into structured entries.
- * Only includes worktrees whose branch matches the task/ prefix pattern.
- * This is the authoritative source for worktree discovery — more reliable
- * than readdirSync because git tracks the branch name.
- */
-export function parseWorktreeList(porcelainOutput: string): WorktreeInfo[] {
-  const entries: WorktreeInfo[] = [];
-  const blocks = porcelainOutput.split("\n\n").filter((b) => b.trim());
-
-  for (const block of blocks) {
-    const lines = block.trim().split("\n");
-    let path = "";
-    let branch = "";
-
-    for (const line of lines) {
-      if (line.startsWith("worktree ")) {
-        path = line.slice("worktree ".length);
-      } else if (line.startsWith("branch refs/heads/")) {
-        branch = line.slice("branch refs/heads/".length);
-      }
-    }
-
-    if (!path || !branch) continue;
-
-    // Extract task short_id from branch name (e.g., "task/t053" → "T053")
-    const shortIdMatch = branch.match(/^task\/([a-zA-Z0-9]+)$/);
-    if (!shortIdMatch) continue;
-
-    entries.push({
-      path,
-      branch,
-      shortId: shortIdMatch[1].toUpperCase(),
-    });
-  }
-
-  return entries;
-}
-
-// --- Core types ---
 
 interface WorktreeStatus {
   taskId: string;
@@ -151,23 +29,12 @@ interface WatcherOptions {
 export async function startWatcher(options: WatcherOptions = {}): Promise<void> {
   const pollInterval = options.pollInterval || 30000;
   const once = options.once || false;
-  const mainRoot = projectPath();
 
   console.log("[watcher] Starting filesystem watcher...");
   console.log(`[watcher] Poll interval: ${pollInterval}ms`);
-  console.log(`[watcher] Project root: ${mainRoot}`);
-
-  // Snapshot source file mtimes at startup for stale code detection
-  const startupMtimes = snapshotSourceMtimes(mainRoot);
-  console.log(`[watcher] Snapshotted mtimes for ${Object.keys(startupMtimes).length} source file(s)`);
+  console.log(`[watcher] Project root: ${projectPath()}`);
 
   const run = async () => {
-    // Check for stale source files before each pass
-    const staleFiles = detectStaleSourceFiles(mainRoot, startupMtimes);
-    if (staleFiles.length > 0) {
-      printStaleCodeWarning(staleFiles);
-    }
-
     try {
       await pollWorktrees();
     } catch (err) {
@@ -198,38 +65,29 @@ export async function startWatcher(options: WatcherOptions = {}): Promise<void> 
 
 /**
  * Poll all worktrees and process any that have completed.
- * Uses `git worktree list --porcelain` for authoritative worktree discovery.
  */
 export async function pollWorktrees(): Promise<void> {
-  const mainRoot = projectPath();
-
-  // MERGE_HEAD guard — skip if git is in a merge state to avoid corruption
-  if (existsSync(resolve(mainRoot, ".git", "MERGE_HEAD"))) {
-    console.log("[watcher] Git is in a merge state — skipping this pass");
+  const wtDir = worktreesDir();
+  if (!existsSync(wtDir)) {
+    console.log("[watcher] No worktrees directory found.");
     return;
   }
 
-  // Use git worktree list --porcelain — authoritative source with branch info
-  let porcelainOutput: string;
-  try {
-    porcelainOutput = execSync("git worktree list --porcelain", {
-      cwd: mainRoot,
-      stdio: "pipe",
-    }).toString();
-  } catch (err) {
-    console.error("[watcher] Failed to list worktrees:", err);
+  const entries = readdirSync(wtDir).filter((e) => {
+    const full = resolve(wtDir, e);
+    return statSync(full).isDirectory();
+  });
+
+  if (entries.length === 0) {
+    console.log("[watcher] No active worktrees.");
     return;
   }
 
-  const worktrees = parseWorktreeList(porcelainOutput);
-  if (worktrees.length === 0) {
-    return;
-  }
+  console.log(`[watcher] Found ${entries.length} worktree(s): ${entries.join(", ")}`);
 
-  console.log(`[watcher] Found ${worktrees.length} task worktree(s): ${worktrees.map((w) => w.shortId).join(", ")}`);
-
-  for (const wt of worktrees) {
-    const status = getWorktreeStatus(wt.path, wt.shortId, wt.branch);
+  for (const entry of entries) {
+    const worktreePath = resolve(wtDir, entry);
+    const status = getWorktreeStatus(worktreePath, entry);
 
     if (status.result === "in_progress" || status.result === "unknown") {
       console.log(`[watcher] ${status.taskId}: still in progress, skipping`);
@@ -249,7 +107,10 @@ export async function pollWorktrees(): Promise<void> {
 /**
  * Inspect a worktree directory to determine its status.
  */
-export function getWorktreeStatus(worktreePath: string, taskId: string, branch: string): WorktreeStatus {
+export function getWorktreeStatus(worktreePath: string, dirName: string): WorktreeStatus {
+  const taskId = dirName.toUpperCase(); // t032 → T032
+  const branch = `task/${dirName}`;
+
   // Find log file in the worktree's .logs/
   const wtLogsDir = resolve(worktreePath, ".logs");
   let logFile: string | null = null;
@@ -267,8 +128,10 @@ export function getWorktreeStatus(worktreePath: string, taskId: string, branch: 
     }
   }
 
-  // No log file yet — agent may still be starting
+  // Also check if the agent process is still running by looking for lock files
+  // or checking if there are recent file modifications (within last 60s)
   if (result === "unknown") {
+    // No log file yet — agent may still be starting
     result = "in_progress";
   }
 
@@ -277,22 +140,10 @@ export function getWorktreeStatus(worktreePath: string, taskId: string, branch: 
 
 /**
  * Parse the result from a log file's content.
- * D023: Only "Result: Success" marks completion.
+ * Delegates to shared parseResult in lib/log-parser.ts.
  */
 function parseLogResult(content: string): WorktreeStatus["result"] {
-  const resultLines = content.match(/\*\*Result:\*\*\s*(.+)/g);
-  if (!resultLines || resultLines.length === 0) return "unknown";
-
-  // Use the last result line (latest attempt)
-  const lastResult = resultLines[resultLines.length - 1];
-  const match = lastResult.match(/\*\*Result:\*\*\s*(.+)/);
-  if (!match) return "unknown";
-
-  const value = match[1].trim().toLowerCase();
-  if (value.includes("success")) return "success";
-  if (value.includes("fail")) return "failed";
-  if (value.includes("in progress")) return "in_progress";
-  return "unknown";
+  return parseResult(content);
 }
 
 /**
@@ -346,63 +197,21 @@ async function processWorktree(status: WorktreeStatus): Promise<void> {
 
 /**
  * Stage and commit all changes in the worktree.
- * Uses explicit file staging instead of `git add -A` to avoid committing
- * unwanted files (build artifacts, secrets, etc.).
  */
 function commitWorktreeChanges(wtPath: string, taskId: string, result: string): void {
   try {
-    // Get list of changed files via git status
-    const statusOutput = execSync("git status --porcelain", { cwd: wtPath, stdio: "pipe" }).toString().trim();
-    if (!statusOutput) {
+    // Stage all changes
+    execSync("git add -A", { cwd: wtPath, stdio: "pipe" });
+
+    // Check if there's anything to commit
+    const status = execSync("git status --porcelain", { cwd: wtPath, stdio: "pipe" }).toString().trim();
+    if (!status) {
       console.log(`[watcher] ${taskId}: no changes to commit`);
       return;
     }
 
-    // Stage specific known file patterns instead of -A
-    // Stage tracked modified/deleted files
-    const trackedChanges = statusOutput.split("\n").filter((line) => {
-      const xy = line.slice(0, 2);
-      // M = modified, D = deleted, A = added, R = renamed (in index or worktree)
-      return /[MDART]/.test(xy);
-    });
-
-    // Stage .logs/ files (always safe to commit)
-    execSync('git add ".logs/" 2>/dev/null || true', { cwd: wtPath, stdio: "pipe" });
-
-    // Stage src/ files (the actual work)
-    execSync('git add "src/" 2>/dev/null || true', { cwd: wtPath, stdio: "pipe" });
-
-    // Stage config/metadata files that agents commonly modify
-    const safePatterns = [
-      "package.json",
-      "package-lock.json",
-      "tsconfig.json",
-      "vitest.config.ts",
-      "tailwind.config.ts",
-      "next.config.ts",
-      "next.config.mjs",
-      "postcss.config.mjs",
-      "components.json",
-    ];
-    for (const pattern of safePatterns) {
-      if (existsSync(resolve(wtPath, pattern))) {
-        execSync(`git add "${pattern}" 2>/dev/null || true`, { cwd: wtPath, stdio: "pipe" });
-      }
-    }
-
-    // Check if there's anything staged to commit
-    const stagedStatus = execSync("git diff --cached --quiet 2>/dev/null; echo $?", {
-      cwd: wtPath,
-      stdio: "pipe",
-      shell: "/bin/sh",
-    }).toString().trim();
-    if (stagedStatus === "0") {
-      console.log(`[watcher] ${taskId}: no staged changes to commit`);
-      return;
-    }
-
     // Commit
-    const msg = `${taskId}: ${result === "success" ? "Complete" : "Failed attempt"}`;
+    const msg = `${taskId}: ${result === "success" ? "Complete" : "Failed attempt"}\n\nAutomated commit by watcher`;
     execSync(`git commit -m "${msg}"`, { cwd: wtPath, stdio: "pipe" });
     console.log(`[watcher] ${taskId}: committed changes`);
   } catch (err) {
@@ -762,11 +571,9 @@ async function attemptAutoResolve(
   }
   console.log(`[watcher] ${taskId}: tsc --noEmit passed`);
 
-  // Stage resolved files explicitly instead of git add -A
+  // Stage and commit
   try {
-    for (const filePath of conflictedPaths) {
-      execSync(`git add "${filePath}"`, { cwd: mainRoot, stdio: "pipe" });
-    }
+    execSync("git add -A", { cwd: mainRoot, stdio: "pipe" });
     execSync(
       `git commit --no-edit -m "Merge with auto-resolved conflicts for ${taskId}"`,
       { cwd: mainRoot, stdio: "pipe" }
@@ -819,7 +626,7 @@ function copyLogToMain(wtPath: string, taskId: string, mainRoot: string): void {
       console.log(`[watcher] ${taskId}: copied ${file} to main .logs/`);
     }
 
-    // Stage and commit the log file on main (explicit path, not -A)
+    // Stage and commit the log file on main
     execSync("git add .logs/", { cwd: mainRoot, stdio: "pipe" });
     const status = execSync("git status --porcelain", { cwd: mainRoot, stdio: "pipe" }).toString().trim();
     if (status) {
@@ -834,19 +641,15 @@ function copyLogToMain(wtPath: string, taskId: string, mainRoot: string): void {
 }
 
 /**
- * Commit sync state changes on main.
- * Stages only known sync files explicitly to avoid committing unwanted files.
+ * Commit sync state changes (updated tasks.md, decisions.md, id-map.json) on main.
  */
 function commitSyncState(mainRoot: string, taskId: string): void {
   try {
-    // Stage only known sync files explicitly
-    const syncFiles = ["tasks.md", "decisions.md", "id-map.json", ".logs/"];
-    for (const file of syncFiles) {
-      const fullPath = resolve(mainRoot, file);
-      if (existsSync(fullPath)) {
-        execSync(`git add "${file}"`, { cwd: mainRoot, stdio: "pipe" });
-      }
-    }
+    // Stage sync-generated files
+    execSync("git add tasks.md decisions.md id-map.json .logs/ 2>/dev/null || true", {
+      cwd: mainRoot,
+      stdio: "pipe",
+    });
 
     const status = execSync("git status --porcelain", { cwd: mainRoot, stdio: "pipe" }).toString().trim();
     if (!status) {
@@ -865,7 +668,7 @@ function commitSyncState(mainRoot: string, taskId: string): void {
 }
 
 /**
- * Remove the worktree and its branch, then prune stale references.
+ * Remove the worktree and its branch.
  */
 function cleanupWorktree(wtPath: string, branch: string, mainRoot: string): void {
   try {
@@ -884,13 +687,6 @@ function cleanupWorktree(wtPath: string, branch: string, mainRoot: string): void
     console.log(`[watcher] Deleted branch: ${branch}`);
   } catch (err) {
     console.error(`[watcher] Cleanup warning:`, err);
-  }
-
-  // Prune stale worktree references (always run, even if removal had errors)
-  try {
-    execSync("git worktree prune", { cwd: mainRoot, stdio: "pipe" });
-  } catch {
-    // Non-fatal
   }
 }
 

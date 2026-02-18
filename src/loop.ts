@@ -363,7 +363,7 @@ async function spawnAgent(task: TaskEntry, model: string): Promise<boolean> {
     [
       "-p",
       `You are working on task ${shortId}: ${task.name}. ` +
-        `Read AGENTS.md for instructions. Your worktree is at ${worktreePath}. ` +
+        `Read AGENTS.md for instructions. ` +
         `Create a log file at .logs/${shortId}-*.md before starting.`,
       "--model", model,
       "--verbose",
