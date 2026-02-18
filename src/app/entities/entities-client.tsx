@@ -28,6 +28,7 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  Plus,
 } from "lucide-react";
 import type { Entity, EntityTemplate } from "@/lib/supabase";
 import { fetchEntities } from "./actions";
@@ -266,11 +267,17 @@ export function EntitiesClient({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold">Entities</h1>
-        <p className="mt-1 text-muted-foreground">
-          Browse and manage all entities across template types.
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">Entities</h1>
+          <p className="mt-1 text-muted-foreground">
+            Browse and manage all entities across template types.
+          </p>
+        </div>
+        <Button onClick={() => router.push("/entities/new")}>
+          <Plus className="size-4 mr-1" />
+          Create
+        </Button>
       </div>
 
       {/* Filters */}
