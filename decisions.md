@@ -193,3 +193,15 @@
 **Rationale:** All UI uses dark theme as default. Tailwind dark mode classes as primary styling. Light mode supported but not default.
 
 ---
+
+### D033 — Continuous loop pattern with 5s delay
+
+**Rationale:** Infinite loop with sleep keeps the parent process alive, so piped agent output streams naturally and SIGINT cleanup works. No separate wait-for-agents polling needed. --max-iterations is optional for testing only.
+
+---
+
+### D034 — Default agent model is claude-opus-4-6
+
+**Rationale:** Opus produces higher quality work on complex tasks. Model is overridable via --model flag for cost control or testing with other models.
+
+---

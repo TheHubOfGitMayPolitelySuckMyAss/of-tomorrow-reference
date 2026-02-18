@@ -187,7 +187,7 @@
   - deps: T024, T033
   - Supabase connection testing, company/project selection, PROJECT_ROOT config, project initialization, sync health.
 
-- [ ] **T035** — Build entity list page
+- [x] **T035** — Build entity list page
   - refs: D005, D017
   - deps: T024, T033
   - Generic list for any template type. Filter by status and template. Sort. Real-time subscription. Click row → detail.
