@@ -7,6 +7,7 @@ import { tasksPath, worktreesDir, projectPath } from "./lib/paths";
 
 const LOOP_DELAY_MS = 5000;
 const DEFAULT_MAX_PARALLEL = 5;
+const DEFAULT_MODEL = "claude-opus-4-6";
 
 // --- Types ---
 
@@ -21,6 +22,7 @@ interface LoopOptions {
   maxParallel?: number;
   maxTasks?: number;
   maxIterations?: number;
+  model?: string;
   dryRun?: boolean;
 }
 
@@ -166,7 +168,7 @@ function findEligibleTasks(tasks: TaskEntry[]): TaskEntry[] {
  * Create a worktree and spawn a Claude Code agent for a task.
  * Fire-and-forget per D022 — the watcher handles post-agent lifecycle.
  */
-function spawnAgent(task: TaskEntry): void {
+function spawnAgent(task: TaskEntry, model: string): void {
   const worktreeBase = worktreesDir();
   const branchName = `task/${task.shortId.toLowerCase()}`;
   const worktreePath = `${worktreeBase}/${task.shortId.toLowerCase()}`;
@@ -202,6 +204,7 @@ function spawnAgent(task: TaskEntry): void {
       `You are working on task ${task.shortId}: ${task.name}. ` +
         `Read AGENTS.md for instructions. Your worktree is at ${worktreePath}. ` +
         `Create a log file at .logs/${task.shortId}-*.md before starting.`,
+      "--model", model,
       "--verbose",
       "--dangerously-skip-permissions",
       "--output-format",
@@ -284,6 +287,7 @@ function runIteration(
   maxParallel: number,
   maxTasks: number,
   totalSpawned: number,
+  model: string,
   dryRun: boolean
 ): { shouldContinue: boolean; spawned: number } {
   const tasks = parseTasksMd();
@@ -319,7 +323,7 @@ function runIteration(
     }
 
     try {
-      spawnAgent(task);
+      spawnAgent(task, model);
       spawned++;
     } catch (err) {
       console.error(`[loop] Failed to spawn ${task.shortId}: ${err}`);
@@ -344,6 +348,7 @@ export async function runLoop(options: LoopOptions = {}): Promise<void> {
   const maxParallel = options.maxParallel ?? DEFAULT_MAX_PARALLEL;
   const maxTasks = options.maxTasks ?? 999;
   const maxIterations = options.maxIterations ?? Infinity;
+  const model = options.model ?? DEFAULT_MODEL;
   const dryRun = options.dryRun ?? false;
 
   // Set up signal handlers for clean shutdown
@@ -354,7 +359,7 @@ export async function runLoop(options: LoopOptions = {}): Promise<void> {
   console.log(
     `[loop] Config: maxParallel=${maxParallel}, maxTasks=${maxTasks}, ` +
       `maxIterations=${maxIterations === Infinity ? "∞" : maxIterations}, ` +
-      `loopDelay=${LOOP_DELAY_MS}ms`
+      `model=${model}, loopDelay=${LOOP_DELAY_MS}ms`
   );
 
   // Pull-sync once at startup to get initial state from DB
@@ -371,7 +376,7 @@ export async function runLoop(options: LoopOptions = {}): Promise<void> {
       `\n[loop] === Iteration ${iteration + 1}/${maxIterations === Infinity ? "∞" : maxIterations} ===`
     );
 
-    const result = runIteration(maxParallel, maxTasks, totalSpawned, dryRun);
+    const result = runIteration(maxParallel, maxTasks, totalSpawned, model, dryRun);
     totalSpawned += result.spawned;
 
     if (result.spawned > 0) {
@@ -403,6 +408,9 @@ if (process.argv[1]?.endsWith("loop.ts")) {
 
   const maxIterations = getArg(args, "--max-iterations");
   if (maxIterations) options.maxIterations = parseInt(maxIterations, 10);
+
+  const model = getArg(args, "--model");
+  if (model) options.model = model;
 
   if (args.includes("--dry-run")) options.dryRun = true;
 
