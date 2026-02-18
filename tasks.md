@@ -280,7 +280,7 @@
   - deps: T024
   - Create src/lib/retry.ts with withRetry() wrapper. Exponential backoff (100ms base, 3 retries). Only retry on network errors (ECONNREFUSED, ECONNRESET, ETIMEDOUT, ENOTFOUND, EAI_AGAIN, fetch failed), not application errors. Wrap all Supabase calls in pull-sync and push-sync with withRetry(). Reference old app-builder src/lib/retry.ts for the proven implementation. Export for testing, add unit tests.
 
-- [ ] **T052** — Add loop safety: max-attempts, task claiming, push-sync mutex
+- [x] **T052** — Add loop safety: max-attempts, task claiming, push-sync mutex
   - refs: D022, D033
   - deps: T031, T030
   - Three related safety improvements for the loop/sync system: (1) Max-attempts enforcement in loop.ts — before spawning, count attempts in the task log file. If >= MAX_ATTEMPTS (default 3), auto-fail the task in DB and skip. (2) Task claiming with optimistic locking — add claimTask() to supabase.ts that sets status=in_progress with a .neq(status, in_progress) guard, preventing double-claiming. Check claim succeeded before creating worktree. (3) Push-sync mutex — add in-memory lock to prevent concurrent push-sync runs. If locked, skip and log. Reference old app-builder for all three patterns.
