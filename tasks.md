@@ -222,7 +222,7 @@
   - deps: T031, T033
   - Run Next Task / Run All Eligible buttons. Spawn loop.ts via API route. Stream stdout/stderr via SSE. Terminal display with ANSI colors. Persist output. Push-sync on completion.
 
-- [ ] **T042** — Build logs viewer page
+- [x] **T042** — Build logs viewer page
   - refs: D017
   - deps: T024, T033
   - Task entities with log data. Expandable attempt history. Color-coded result badges. Real-time subscription.
