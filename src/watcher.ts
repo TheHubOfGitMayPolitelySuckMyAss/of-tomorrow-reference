@@ -248,11 +248,13 @@ async function mergeToMain(
 
     if (allConflicted.length === 0) {
       // Merge failed but no conflicts (maybe other issue) — commit if possible
+      console.log(`[watcher] ${taskId}: no conflicted files found, attempting commit...`);
+      console.log(`[watcher] ${taskId}: git status: ${statusOutput.trim().slice(0, 500)}`);
       try {
         execSync("git commit --no-edit", { cwd: mainRoot, stdio: "pipe" });
         return true;
       } catch {
-        execSync("git merge --abort", { cwd: mainRoot, stdio: "pipe" });
+        try { execSync("git merge --abort", { cwd: mainRoot, stdio: "pipe" }); } catch {}
         return false;
       }
     }
