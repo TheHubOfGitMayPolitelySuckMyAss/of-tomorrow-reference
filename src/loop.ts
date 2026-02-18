@@ -77,6 +77,7 @@ function cleanupAndExit(signal: string): void {
 
   try {
     execSync("git worktree prune", { cwd: root, stdio: "pipe" });
+    console.log("[loop] Pruned stale worktree references");
   } catch {
     // Ignore
   }
