@@ -255,7 +255,7 @@
   - deps: T038, T043
   - Visual drag-and-drop step editor. Entity template selection per step. Static and LLM routing config. I/O schema compatibility. Version management: fork, compare, promote to SOP.
 
-- [ ] **T047** — Build entity template editor
+- [x] **T047** — Build entity template editor
   - refs: D004, D005
   - deps: T037
   - JSON Schema visual builder for attribute/input/output schemas. Primitive type dropdown. Lifecycle state editor. Form preview.
