@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      build_runs: {
+        Row: {
+          company_id: string
+          completed_at: number | null
+          config: Json | null
+          created_at: number
+          id: string
+          mode: string
+          output: string | null
+          started_at: number
+          status: string
+          tasks_spawned: number | null
+          updated_at: number
+        }
+        Insert: {
+          company_id: string
+          completed_at?: number | null
+          config?: Json | null
+          created_at?: number
+          id: string
+          mode: string
+          output?: string | null
+          started_at: number
+          status?: string
+          tasks_spawned?: number | null
+          updated_at?: number
+        }
+        Update: {
+          company_id?: string
+          completed_at?: number | null
+          config?: Json | null
+          created_at?: number
+          id?: string
+          mode?: string
+          output?: string | null
+          started_at?: number
+          status?: string
+          tasks_spawned?: number | null
+          updated_at?: number
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           company_id: string

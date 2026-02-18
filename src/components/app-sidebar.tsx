@@ -10,6 +10,7 @@ import {
   ScrollText,
   MessageSquare,
   Settings,
+  Play,
 } from "lucide-react"
 
 import {
@@ -30,6 +31,7 @@ const navItems = [
   { title: "Entities", href: "/entities", icon: Box },
   { title: "Processes", href: "/processes", icon: Workflow },
   { title: "Graph", href: "/graph", icon: Network },
+  { title: "Build", href: "/build", icon: Play },
   { title: "Logs", href: "/logs", icon: ScrollText },
   { title: "Chat", href: "/chat", icon: MessageSquare },
   { title: "Settings", href: "/settings", icon: Settings },
