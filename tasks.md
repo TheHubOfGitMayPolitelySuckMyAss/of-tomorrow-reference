@@ -207,7 +207,7 @@
   - deps: T024, T033
   - Process list: template name, status, current step, completion %. Detail: step-by-step view with entity links, routing decisions with LLM reasoning. Actions: pause, resume, hand off.
 
-- [ ] **T039** — Build dashboard page
+- [x] **T039** — Build dashboard page
   - refs: D017, D019
   - deps: T035, T038
   - Summary cards by entity type. Prediction accuracy trend. Active experiments by scale. Stocks overview. Recent build activity. Sync status with manual sync button. Semantic search bar.
