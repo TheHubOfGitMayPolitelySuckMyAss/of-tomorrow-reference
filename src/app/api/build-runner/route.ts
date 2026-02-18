@@ -1,5 +1,6 @@
 import { spawn, ChildProcess } from "child_process";
 import { resolve } from "path";
+import { devToolRoot, resolveProjectRoot } from "@/lib/paths";
 
 // Track active process so we can cancel it
 let activeProcess: ChildProcess | null = null;
@@ -33,8 +34,9 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const projectRoot = process.env.PROJECT_ROOT || process.cwd();
-  const loopScript = resolve(projectRoot, "src", "loop.ts");
+  const projectRoot = resolveProjectRoot();
+  const toolRoot = devToolRoot();
+  const loopScript = resolve(toolRoot, "src", "loop.ts");
 
   const args = [loopScript];
 
@@ -59,7 +61,7 @@ export async function POST(request: Request): Promise<Response> {
   const stream = new ReadableStream({
     start(controller) {
       const child = spawn("npx", ["tsx", ...args], {
-        cwd: projectRoot,
+        cwd: toolRoot,
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, PROJECT_ROOT: projectRoot },
       });

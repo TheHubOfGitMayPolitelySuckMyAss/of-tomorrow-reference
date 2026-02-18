@@ -1,5 +1,6 @@
 import { readFileSync } from "fs";
 import { resolve } from "path";
+import { resolveProjectRoot } from "./paths";
 
 export interface SupabaseConfig {
   url: string;
@@ -18,19 +19,9 @@ export interface ProjectConfig {
 let cachedConfig: ProjectConfig | null = null;
 
 /**
- * Resolves the project root directory.
- * Uses PROJECT_ROOT env var if set, otherwise walks up from cwd.
- */
-function resolveProjectRoot(): string {
-  if (process.env.PROJECT_ROOT) {
-    return process.env.PROJECT_ROOT;
-  }
-  return process.cwd();
-}
-
-/**
  * Reads and caches the project config from .oftomorrow/config.json.
- * Looks in the project root directory (or PROJECT_ROOT env var).
+ * Uses resolveProjectRoot() from paths.ts to walk up and find the
+ * outermost project root containing the config.
  */
 export function getConfig(): ProjectConfig {
   if (cachedConfig) return cachedConfig;

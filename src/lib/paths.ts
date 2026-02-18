@@ -1,11 +1,51 @@
+import { existsSync, realpathSync } from "fs";
 import { resolve } from "path";
 
 /**
- * Resolves the project root directory.
- * Uses PROJECT_ROOT env var if set, otherwise uses cwd.
+ * Resolves the project root directory — the outermost ancestor
+ * containing .oftomorrow/config.json.
+ *
+ * 1. If PROJECT_ROOT env var is set, return resolve(PROJECT_ROOT)
+ * 2. Otherwise, walk up from cwd to find the outermost .oftomorrow/config.json
+ * 3. Fallback to cwd if none found
+ *
+ * This is critical for submodule installs where cwd is /parent/dev
+ * but the config lives at /parent/.oftomorrow/config.json.
  */
 export function resolveProjectRoot(): string {
-  return process.env.PROJECT_ROOT || process.cwd();
+  const envRoot = process.env.PROJECT_ROOT;
+  if (envRoot) {
+    return resolve(envRoot);
+  }
+
+  // Use realpathSync to handle macOS /var → /private/var symlinks
+  let dir: string;
+  try {
+    dir = realpathSync(process.cwd());
+  } catch {
+    dir = process.cwd();
+  }
+
+  const root = resolve("/");
+  let outermost: string | null = null;
+
+  while (dir !== root) {
+    if (existsSync(resolve(dir, ".oftomorrow", "config.json"))) {
+      outermost = dir;
+    }
+    dir = resolve(dir, "..");
+  }
+
+  return outermost ?? process.cwd();
+}
+
+/**
+ * Returns the dev tool's own root directory (always cwd).
+ * Use this when you need to locate files within the dev tool itself
+ * (e.g., loop.ts, watcher.ts) rather than the parent project.
+ */
+export function devToolRoot(): string {
+  return process.cwd();
 }
 
 /** Resolve a path relative to the project root. */
