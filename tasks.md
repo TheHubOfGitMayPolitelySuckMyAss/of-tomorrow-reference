@@ -2,13 +2,6 @@
 
 ---
 
-## Uncategorized
-
-- [x] **T060** — Enable Supabase real-time publication for core tables
-  - refs: D037
-
----
-
 ## Phase 0 — Setup & Configuration
 
 - [x] **T001** — Configure Supabase MCP server in Claude Code
@@ -323,5 +316,8 @@
   - refs: D036
   - deps: T058
   - Update src/lib/supabase.ts helpers (listEntities, getEdgesForEntity, listAllEdges) to query from project_entities/project_edges views with .eq(project_id, config.project_id). Update all server actions in src/app/ that query entities or edges directly: dashboard/actions.ts, entities/actions.ts, entities/[id]/actions.ts, graph/actions.ts, processes/actions.ts, stocks/actions.ts, feedback-loops/actions.ts, entities/new/actions.ts. Update real-time subscriptions to include project scoping. Verify all pages show only current project data.
+
+- [x] **T060** — Enable Supabase real-time publication for core tables
+  - refs: D037
 
 ---
