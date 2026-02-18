@@ -1,5 +1,5 @@
-import { readFileSync, existsSync } from "fs";
-import { execSync, spawn } from "child_process";
+import { readFileSync, existsSync, readdirSync, statSync } from "fs";
+import { execSync, spawn, ChildProcess } from "child_process";
 import { pullSync } from "./sync/pull";
 import { tasksPath, worktreesDir, projectPath } from "./lib/paths";
 
@@ -14,7 +14,86 @@ interface LoopOptions {
   maxParallel?: number;
   maxTasks?: number;
   maxIterations?: number;
+  pollInterval?: number;
   dryRun?: boolean;
+}
+
+// Track spawned agents for cleanup on SIGINT
+interface SpawnedAgent {
+  child: ChildProcess;
+  shortId: string;
+  worktreePath: string;
+  branchName: string;
+}
+
+const spawnedAgents: SpawnedAgent[] = [];
+
+/**
+ * Clean up all spawned agents: kill processes, remove worktrees, delete branches.
+ */
+function cleanupAndExit(signal: string): void {
+  console.log(`\n[loop] Received ${signal}, cleaning up...`);
+  const root = projectPath();
+
+  for (const agent of spawnedAgents) {
+    // Kill agent process
+    try {
+      process.kill(agent.child.pid!, "SIGTERM");
+      console.log(`[loop] Killed ${agent.shortId} (PID: ${agent.child.pid})`);
+    } catch {
+      // Already exited
+    }
+
+    // Remove worktree
+    try {
+      execSync(`git worktree remove "${agent.worktreePath}" --force`, {
+        cwd: root,
+        stdio: "pipe",
+      });
+      console.log(`[loop] Removed worktree: ${agent.worktreePath}`);
+    } catch {
+      // Already removed
+    }
+
+    // Delete branch
+    try {
+      execSync(`git branch -D "${agent.branchName}"`, {
+        cwd: root,
+        stdio: "pipe",
+      });
+      console.log(`[loop] Deleted branch: ${agent.branchName}`);
+    } catch {
+      // Already deleted
+    }
+  }
+
+  // Prune stale worktree references
+  try {
+    execSync("git worktree prune", { cwd: root, stdio: "pipe" });
+  } catch {
+    // Ignore
+  }
+
+  console.log("[loop] Cleanup complete.");
+  process.exit(0);
+}
+
+/**
+ * Get task short_ids that have active worktrees.
+ */
+function getActiveWorktreeTaskIds(): Set<string> {
+  const wtDir = worktreesDir();
+  if (!existsSync(wtDir)) return new Set();
+
+  const entries = readdirSync(wtDir).filter((e) => {
+    try {
+      return statSync(`${wtDir}/${e}`).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+
+  return new Set(entries.map((e) => e.toUpperCase()));
 }
 
 /**
@@ -26,56 +105,76 @@ export async function runLoop(options: LoopOptions = {}): Promise<void> {
   const maxParallel = options.maxParallel || 1;
   const maxTasks = options.maxTasks || Infinity;
   const maxIterations = options.maxIterations || 1;
+  const pollInterval = options.pollInterval || 10000;
   const dryRun = options.dryRun || false;
 
+  // Set up signal handlers for clean shutdown
+  process.on("SIGINT", () => cleanupAndExit("SIGINT"));
+  process.on("SIGTERM", () => cleanupAndExit("SIGTERM"));
+
   console.log("[loop] Starting loop runner...");
-  console.log(`[loop] Config: maxParallel=${maxParallel}, maxTasks=${maxTasks}, maxIterations=${maxIterations}`);
+  console.log(`[loop] Config: maxParallel=${maxParallel}, maxTasks=${maxTasks}, maxIterations=${maxIterations}, pollInterval=${pollInterval}ms`);
+
+  // Pull-sync once at startup to get initial state from DB
+  console.log("[loop] Running initial pull-sync...");
+  await pullSync();
 
   let totalSpawned = 0;
 
   for (let iteration = 0; iteration < maxIterations; iteration++) {
     console.log(`\n[loop] === Iteration ${iteration + 1}/${maxIterations} ===`);
 
-    // Step 1: Pull-sync to get latest state
-    console.log("[loop] Running pull-sync...");
-    await pullSync();
-
-    // Step 2: Parse tasks.md to find eligible tasks
+    // Read local tasks.md (updated by watcher, no DB call)
     const tasks = parseTasksMd();
-    const eligible = findEligibleTasks(tasks);
+    const activeTaskIds = getActiveWorktreeTaskIds();
+    const eligible = findEligibleTasks(tasks).filter(
+      (t) => !activeTaskIds.has(t.shortId)
+    );
+
+    const activeCount = activeTaskIds.size;
+    const availableSlots = Math.max(0, maxParallel - activeCount);
+
+    console.log(`[loop] Active agents: ${activeCount}/${maxParallel}, available slots: ${availableSlots}`);
 
     if (eligible.length === 0) {
-      console.log("[loop] No eligible tasks found. Waiting...");
-      continue;
-    }
+      if (activeCount > 0) {
+        console.log("[loop] No new eligible tasks — waiting for active agents to finish");
+      } else {
+        console.log("[loop] No eligible tasks found.");
+      }
+    } else {
+      console.log(`[loop] Found ${eligible.length} eligible: ${eligible.map((t) => t.shortId).join(", ")}`);
 
-    console.log(`[loop] Found ${eligible.length} eligible tasks: ${eligible.map((t) => t.shortId).join(", ")}`);
+      const toSpawn = eligible.slice(0, Math.min(availableSlots, maxTasks - totalSpawned));
 
-    // Step 3: Spawn up to maxParallel tasks
-    const toSpawn = eligible.slice(0, Math.min(maxParallel, maxTasks - totalSpawned));
+      for (const task of toSpawn) {
+        if (totalSpawned >= maxTasks) break;
 
-    for (const task of toSpawn) {
-      if (totalSpawned >= maxTasks) break;
+        if (dryRun) {
+          console.log(`[loop] DRY RUN: Would spawn ${task.shortId} — ${task.name}`);
+          totalSpawned++;
+          continue;
+        }
 
-      if (dryRun) {
-        console.log(`[loop] DRY RUN: Would spawn ${task.shortId} — ${task.name}`);
-        totalSpawned++;
-        continue;
+        try {
+          spawnAgent(task);
+          totalSpawned++;
+        } catch (err) {
+          console.error(`[loop] Failed to spawn ${task.shortId}: ${err}`);
+        }
       }
 
-      try {
-        await spawnAgent(task);
-        totalSpawned++;
-      } catch (err) {
-        console.error(`[loop] Failed to spawn ${task.shortId}: ${err}`);
+      console.log(`[loop] Total spawned this session: ${totalSpawned}`);
+
+      if (totalSpawned >= maxTasks) {
+        console.log("[loop] Reached max tasks limit.");
+        break;
       }
     }
 
-    console.log(`[loop] Total spawned: ${totalSpawned}`);
-
-    if (totalSpawned >= maxTasks) {
-      console.log("[loop] Reached max tasks limit.");
-      break;
+    // Sleep between iterations (skip after last)
+    if (iteration < maxIterations - 1) {
+      await new Promise((r) => setTimeout(r, pollInterval));
     }
   }
 
@@ -142,9 +241,9 @@ function findEligibleTasks(tasks: TaskEntry[]): TaskEntry[] {
 
 /**
  * Create a worktree and spawn a Claude Code agent for a task.
- * Fire-and-forget per D022.
+ * Fire-and-forget per D022 — the watcher handles post-agent lifecycle.
  */
-async function spawnAgent(task: TaskEntry): Promise<void> {
+function spawnAgent(task: TaskEntry): void {
   const worktreeBase = worktreesDir();
   const branchName = `task/${task.shortId.toLowerCase()}`;
   const worktreePath = `${worktreeBase}/${task.shortId.toLowerCase()}`;
@@ -172,28 +271,54 @@ async function spawnAgent(task: TaskEntry): Promise<void> {
 
   console.log(`[loop] Spawning agent for ${task.shortId} — ${task.name}`);
 
-  // Fire-and-forget spawn of Claude Code
+  // Build env without CLAUDECODE to allow nested invocation
+  const env = { ...process.env, TASK: task.shortId, PROJECT_ROOT: worktreePath };
+  delete env.CLAUDECODE;
+
+  // Fire-and-forget: spawn detached, pipe output for visibility
   const child = spawn(
     "claude",
     [
-      "--print",
+      "-p",
       `You are working on task ${task.shortId}: ${task.name}. ` +
         `Read AGENTS.md for instructions. Your worktree is at ${worktreePath}. ` +
         `Create a log file at .logs/${task.shortId}-*.md before starting.`,
+      "--verbose",
+      "--dangerously-skip-permissions",
+      "--output-format",
+      "stream-json",
     ],
     {
       cwd: worktreePath,
-      stdio: "ignore",
+      stdio: ["ignore", "pipe", "pipe"],
+      env,
       detached: true,
-      env: {
-        ...process.env,
-        TASK: task.shortId,
-        PROJECT_ROOT: worktreePath,
-      },
     }
   );
 
+  child.stdout!.on("data", (data: Buffer) => {
+    process.stdout.write(`[${task.shortId}] ${data.toString()}`);
+  });
+
+  child.stderr!.on("data", (data: Buffer) => {
+    process.stderr.write(`[${task.shortId}] ${data.toString()}`);
+  });
+
+  child.on("close", (code) => {
+    console.log(`[loop] Agent for ${task.shortId} exited with code ${code}`);
+    // Remove from tracked agents
+    const idx = spawnedAgents.findIndex((a) => a.shortId === task.shortId);
+    if (idx !== -1) spawnedAgents.splice(idx, 1);
+  });
+
+  child.on("error", (err) => {
+    console.error(`[loop] Agent for ${task.shortId} spawn error: ${err.message}`);
+  });
+
   child.unref();
+
+  // Track for SIGINT cleanup
+  spawnedAgents.push({ child, shortId: task.shortId, worktreePath, branchName });
   console.log(`[loop] Agent spawned for ${task.shortId} (PID: ${child.pid})`);
 }
 
@@ -206,6 +331,7 @@ if (process.argv[1]?.endsWith("loop.ts")) {
     maxParallel: parseInt(getArg(args, "--max-parallel") || "1", 10),
     maxTasks: parseInt(getArg(args, "--max-tasks") || "999", 10),
     maxIterations: parseInt(getArg(args, "--max-iterations") || "1", 10),
+    pollInterval: parseInt(getArg(args, "--poll-interval") || "10000", 10),
     dryRun: args.includes("--dry-run"),
   };
 
