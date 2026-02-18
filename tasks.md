@@ -285,7 +285,7 @@
   - deps: T031, T030
   - Three related safety improvements for the loop/sync system: (1) Max-attempts enforcement in loop.ts — before spawning, count attempts in the task log file. If >= MAX_ATTEMPTS (default 3), auto-fail the task in DB and skip. (2) Task claiming with optimistic locking — add claimTask() to supabase.ts that sets status=in_progress with a .neq(status, in_progress) guard, preventing double-claiming. Check claim succeeded before creating worktree. (3) Push-sync mutex — add in-memory lock to prevent concurrent push-sync runs. If locked, skip and log. Reference old app-builder for all three patterns.
 
-- [ ] **T053** — Harden watcher with battle-tested patterns from old app-builder
+- [x] **T053** — Harden watcher with battle-tested patterns from old app-builder
   - refs: D022
   - deps: T032, T048
   - Port proven watcher improvements from old app-builder: (1) Use git worktree list --porcelain instead of readdirSync for worktree discovery — authoritative source with branch info. (2) Add MERGE_HEAD guard — check for .git/MERGE_HEAD at start of each poll, skip pass if present. (3) Add stale code detection — snapshot mtimes of watcher.ts, push.ts, pull.ts, supabase.ts at startup, warn with ANSI banner if they change. (4) Replace git add -A with explicit file staging to avoid committing unwanted files. (5) Add git worktree prune after cleanup. (6) Add SIGTERM wait before worktree removal in loop.ts SIGINT handler — give child process time to exit.
