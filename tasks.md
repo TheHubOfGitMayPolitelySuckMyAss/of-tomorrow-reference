@@ -265,4 +265,42 @@
   - deps: T032
   - Replace the naive theirs-wins conflict resolution in watcher.ts with LLM-based resolution using Claude Code. Reference the old app-builder implementation at ../app-builder/src/watcher.ts. Key steps: (1) Detect conflicts via git status --porcelain (UU/AA/DD/DU/UD markers). (2) Read full conflicted file contents with conflict markers. (3) Read the task log file for context on what the branch was doing. (4) Spawn claude with -p prompt explaining both sides of each conflict, the task context, and instructions to edit files only (no git commands). Use --max-turns 10 and --dangerously-skip-permissions. (5) Validate resolution: check no conflict markers remain, run tsc --noEmit. (6) If valid, git add -A and commit. (7) If invalid, git merge --abort and leave worktree intact for manual resolution. (8) Create safety branch pre-resolve-{taskId} before attempting, delete on success. (9) Controllable via WATCHER_AUTO_RESOLVE env var (default true). Export parseConflictedFiles and isAutoResolveEnabled for testing.
 
+- [ ] **T049** — Fix path resolution for submodule install
+  - refs: D021
+  - deps: T023, T021
+  - The old app-builder iterated 3 times on this (T058, T068, T080). Fix resolveProjectRoot() in paths.ts to walk up the directory tree and find the outermost .oftomorrow/config.json. This is critical for submodule installs where cwd is /dev but config is in parent. Remove the duplicate resolveProjectRoot() in config.ts — import from paths.ts instead. Add devToolRoot() helper (always cwd) distinct from projectPath() (outermost config ancestor). Update the build API route (T041) to use devToolRoot for locating loop.ts. Reference old app-builder src/lib/paths.ts for the battle-tested implementation. Add tests including macOS /var → /private/var realpathSync edge case.
+
+- [ ] **T050** — Harden Supabase client with company_id scoping
+  - refs: D016
+  - deps: T024
+  - Fix security gaps in src/lib/supabase.ts. (1) Add company_id scoping to getEntity(), deleteEntity(), updateEntity(), deleteEdge() — all currently filter only by id, bypassing tenant isolation. (2) Add a comment/guard warning that this module uses the service role key (secret_key) and must NEVER be imported from client components. Consider splitting into supabase-server.ts (service role for sync/CLI) and supabase-client.ts (publishable key for browser). (3) Add .neq(status, newStatus) guard to status update queries to prevent duplicate trigger fires.
+
+- [ ] **T051** — Add retry logic with exponential backoff for Supabase calls
+  - refs: D001
+  - deps: T024
+  - Create src/lib/retry.ts with withRetry() wrapper. Exponential backoff (100ms base, 3 retries). Only retry on network errors (ECONNREFUSED, ECONNRESET, ETIMEDOUT, ENOTFOUND, EAI_AGAIN, fetch failed), not application errors. Wrap all Supabase calls in pull-sync and push-sync with withRetry(). Reference old app-builder src/lib/retry.ts for the proven implementation. Export for testing, add unit tests.
+
+- [ ] **T052** — Add loop safety: max-attempts, task claiming, push-sync mutex
+  - refs: D022, D033
+  - deps: T031, T030
+  - Three related safety improvements for the loop/sync system: (1) Max-attempts enforcement in loop.ts — before spawning, count attempts in the task log file. If >= MAX_ATTEMPTS (default 3), auto-fail the task in DB and skip. (2) Task claiming with optimistic locking — add claimTask() to supabase.ts that sets status=in_progress with a .neq(status, in_progress) guard, preventing double-claiming. Check claim succeeded before creating worktree. (3) Push-sync mutex — add in-memory lock to prevent concurrent push-sync runs. If locked, skip and log. Reference old app-builder for all three patterns.
+
+- [ ] **T053** — Harden watcher with battle-tested patterns from old app-builder
+  - refs: D022
+  - deps: T032, T048
+  - Port proven watcher improvements from old app-builder: (1) Use git worktree list --porcelain instead of readdirSync for worktree discovery — authoritative source with branch info. (2) Add MERGE_HEAD guard — check for .git/MERGE_HEAD at start of each poll, skip pass if present. (3) Add stale code detection — snapshot mtimes of watcher.ts, push.ts, pull.ts, supabase.ts at startup, warn with ANSI banner if they change. (4) Replace git add -A with explicit file staging to avoid committing unwanted files. (5) Add git worktree prune after cleanup. (6) Add SIGTERM wait before worktree removal in loop.ts SIGINT handler — give child process time to exit.
+
+- [ ] **T054** — DRY cleanup: deduplicate functions, exclude worktree tests, add pull-sync tests
+  - deps: T029, T030, T032
+  - Code quality cleanup: (1) Extract shared parseResult() into src/lib/log-parser.ts — currently duplicated in watcher.ts and push.ts. Both should import from shared module. (2) Remove duplicate resolveProjectRoot() from config.ts (covered by T049 but list here for tracking). (3) Add exclude pattern for worktrees/ to vitest.config.ts — currently runs tests from active worktrees doubling the count. (4) Add pull-sync tests — this is the most critical sync file with zero coverage. Test task/decision markdown generation, id-map output, edge case handling. (5) Remove hardcoded phase ranges in pull-sync groupByPhase. (6) Remove worktree path from agent spawn prompt — agent already has cwd set, absolute path causes confusion.
+
+- [ ] **T055** — Fix worktree environment: config.json, node_modules, npm install
+  - deps: T031, T032
+  - Worktrees created by loop.ts lack .oftomorrow/config.json and node_modules, causing test failures and build errors in agents. Fix: (1) After creating worktree, symlink .oftomorrow/config.json from parent project root into the worktree. (2) After creating worktree, run npm install (or symlink node_modules) so dependencies like @xyflow/react are available. (3) Consider symlinking rather than copying to keep worktrees lightweight. Test that agents can run npm test and npm run build in worktrees without errors.
+
+- [ ] **T056** — Add pagination to pull-sync Supabase queries
+  - refs: D001
+  - deps: T029
+  - Supabase returns max 1000 rows by default. Pull-sync queries for tasks, decisions, and edges have no .limit() or pagination. If a company exceeds 1000 of any type, data is silently truncated. Add pagination loop to all pull-sync queries — fetch in batches of 1000 using .range(from, to) until no more rows returned. Also applies to push-sync entity lookups and any other unbounded queries in supabase.ts helpers.
+
 ---
