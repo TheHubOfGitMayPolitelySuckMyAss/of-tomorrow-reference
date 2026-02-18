@@ -8,7 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "pull": "tsx src/sync/pull.ts",
+    "push": "tsx src/sync/push.ts",
+    "loop": "tsx src/loop.ts",
+    "watch": "tsx src/watcher.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.96.0",
