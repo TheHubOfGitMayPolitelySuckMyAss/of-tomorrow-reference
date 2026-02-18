@@ -211,3 +211,9 @@
 **Rationale:** The app-builder has 15 client components with real-time subscriptions but the supabase_realtime publication has zero tables registered. Must add core tables to the publication so postgres_changes events fire.
 
 ---
+
+### D038 — Domain-specific views per tool role
+
+**Rationale:** The old app-builder proved that a focused dev-workflow UI is more usable. Entity/edge plumbing is implementation detail. Users think in tasks and decisions, not entities and edges. No dead code — if it is not in the nav, delete it.
+
+---

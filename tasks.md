@@ -321,3 +321,42 @@
   - refs: D037
 
 ---
+
+## Phase 7 — UI Redesign
+
+- [ ] **T061** — Extract shared UI components
+  - Extract duplicated StatusBadge, formatDateTime, formatRelativeTime from dashboard-client.tsx, entities-client.tsx, logs-client.tsx into shared files: src/components/status-badge.tsx and src/lib/format-utils.ts. Update all existing files to import from the shared location. Verify no duplicate definitions remain. Run npm run build and npm test to confirm.
+
+- [ ] **T062** — Create tasks list page
+  - deps: T061
+  - Create /tasks route with 3 files: src/app/tasks/page.tsx (server component), src/app/tasks/actions.ts (server actions), src/app/tasks/tasks-client.tsx (client component). Actions: fetchTasks() queries project_entities where template_id=tmpl_task, batch-fetches etmpl_depends_on edges, resolves deps into {short_id, name, status}[]. Extract priority, phase, phase_name from entity.attributes. Client: table with columns ID, Title, Status, Priority, Phase, Deps (as badges), Updated. Add status and phase filter dropdowns. Real-time Supabase subscription on entities table. Click row navigates to /tasks/[id]. Follow pattern from src/app/logs/actions.ts which already uses TASK_TEMPLATE_ID. Use shared StatusBadge from T061.
+
+- [ ] **T063** — Create task detail page
+  - deps: T062
+  - Create /tasks/[id] route with 3 files: src/app/tasks/[id]/page.tsx, src/app/tasks/[id]/actions.ts, src/app/tasks/[id]/task-detail-client.tsx. Server actions: fetchTaskDetail(id) gets entity + edges, resolves etmpl_depends_on edges into dep task entities, resolves etmpl_constrains edges into decision entities (source=decision, target=task per pull.ts:201-212), fetches build logs from /api/logs endpoint. Display: header with short_id + name + status badge, instructions card (from attributes.instructions), dependencies card (linked to /tasks/[depId]), decision references card (linked to /decisions/[decId]), build log history showing attempts with approach/result, notes section. Real-time subscription. Use shared components from T061.
+
+- [ ] **T064** — Create decisions list page
+  - deps: T061
+  - Create /decisions route with 3 files: src/app/decisions/page.tsx, src/app/decisions/actions.ts, src/app/decisions/decisions-client.tsx. Actions: fetchDecisions() queries project_entities where template_id=tmpl_decision, extracts statement and rationale from entity.attributes. Client: table with columns ID, Statement (from attributes.statement or entity.name), Status, Feedback count. Status filter dropdown (active, challenged, revised, killed, ab_testing). Real-time Supabase subscription. Click row navigates to /decisions/[id]. Use shared StatusBadge from T061.
+
+- [ ] **T065** — Create decision detail page
+  - deps: T064
+  - Create /decisions/[id] route with 3 files: src/app/decisions/[id]/page.tsx, src/app/decisions/[id]/actions.ts, src/app/decisions/[id]/decision-detail-client.tsx. Actions: fetchDecisionDetail(id) gets entity + edges, resolves etmpl_constrains edges to find constrained tasks (this decision is source, tasks are targets). Display: header with short_id + statement + status badge, rationale card, success criteria card, constrained tasks card (linked to /tasks/[id]), feedback section, challenge/revise action buttons. Real-time subscription. Use shared components from T061.
+
+- [ ] **T066** — Restructure sidebar and remove generic pages
+  - refs: D038
+  - deps: T062, T064
+  - Modify src/components/app-sidebar.tsx to have two nav groups: Project (Dashboard, Tasks, Decisions, Build, Logs) and Tools (Graph, Chat, Settings). Remove all other nav items. Then DELETE all generic pages that no longer have nav entries: src/app/entities/ (entire directory), src/app/processes/ (entire directory), src/app/process-templates/ (entire directory), src/app/entity-templates/ (entire directory), src/app/stocks/ (entire directory), src/app/feedback-loops/ (entire directory). Remove any imports or references to deleted pages from other files. Run npm run build to verify no broken imports. Per D038: no dead code, if it is not in the nav, delete it.
+
+- [ ] **T067** — Redesign dashboard for task-focused workflow
+  - deps: T062, T064
+  - Modify src/app/dashboard/actions.ts and src/app/dashboard/dashboard-client.tsx. New dashboard layout: (1) Summary cards row - Total Tasks, In Progress, Failed, Completed, Completion percentage, Test Health indicator. (2) Two-column section - left: Recent Activity showing last 8 task log entries with result badge, task short_id, approach text, cost; right: Decisions Needing Attention showing challenged or ab_testing decisions. (3) Quick Actions row - Start Build, View Tasks, View Decisions, View Logs buttons. Remove all generic content: entity counts by template, stocks overview, active processes table, experiments status. Fetch task data by filtering entities with template_id=tmpl_task. Reference old app-builder dashboard at ../app-builder/src/components/dashboard.tsx for layout patterns.
+
+- [ ] **T068** — Add test health API endpoint
+  - Create src/app/api/test-health/route.ts. This API route runs npx vitest run --reporter=json in the parent project directory (resolve via config projectRoot or ../), parses the JSON output, and returns {total, passed, failed, duration}. Handle errors gracefully (vitest not installed, no tests found, test runner crash). The dashboard summary card will call this endpoint to show test health. Reference implementation at ../app-builder/src/app/(dashboard)/api/test-health/route.ts.
+
+- [ ] **T069** — Wire cross-links between tasks and decisions
+  - deps: T063, T065
+  - In task-detail-client.tsx: decision reference short_ids should be clickable links navigating to /decisions/[id]. In decision-detail-client.tsx: constrained task short_ids should be clickable links navigating to /tasks/[id]. Verify bidirectional navigation works: click a decision ref from task detail, then click a constrained task from that decision detail, should return to the original task. Use Next.js Link component for client-side navigation.
+
+---
