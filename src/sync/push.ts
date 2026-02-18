@@ -4,6 +4,7 @@ import { getConfig } from "../lib/config";
 import { logsDir, projectPath } from "../lib/paths";
 import { upsertEntityEmbedding } from "../lib/embeddings";
 import { withRetry } from "../lib/retry";
+import { parseResult } from "../lib/log-parser";
 
 // ── Push-sync mutex ──────────────────────────────────────────
 // Prevents concurrent push-sync runs. If already running, callers
@@ -172,30 +173,6 @@ function parseLogFile(filename: string, content: string): LogParseResult | null 
   const result = parseResult(content);
 
   return { shortId, slug, result, content };
-}
-
-/**
- * Parse the Result field from log content.
- * D023: Only "Result: Success" marks a task completed.
- */
-function parseResult(
-  content: string
-): "success" | "failed" | "in_progress" | "unknown" {
-  // Find the last Result line (in case of multiple attempts)
-  const resultLines = content.match(/\*\*Result:\*\*\s*(.+)/g);
-  if (!resultLines || resultLines.length === 0) return "unknown";
-
-  const lastResult = resultLines[resultLines.length - 1];
-  const resultMatch = lastResult.match(/\*\*Result:\*\*\s*(.+)/);
-  if (!resultMatch) return "unknown";
-
-  const value = resultMatch[1].trim().toLowerCase();
-
-  if (value.includes("success")) return "success";
-  if (value.includes("fail")) return "failed";
-  if (value.includes("in progress")) return "in_progress";
-
-  return "unknown";
 }
 
 export { parseLogFile, parseResult };

@@ -4,6 +4,7 @@ import { resolve } from "path";
 import { pushSync } from "./sync/push";
 import { pullSync } from "./sync/pull";
 import { worktreesDir, projectPath, logsDir } from "./lib/paths";
+import { parseResult } from "./lib/log-parser";
 
 const AUTO_RESOLVE_MAX_TURNS = 10;
 const TSC_TIMEOUT_MS = 60_000;
@@ -139,22 +140,10 @@ export function getWorktreeStatus(worktreePath: string, dirName: string): Worktr
 
 /**
  * Parse the result from a log file's content.
- * D023: Only "Result: Success" marks completion.
+ * Delegates to shared parseResult in lib/log-parser.ts.
  */
 function parseLogResult(content: string): WorktreeStatus["result"] {
-  const resultLines = content.match(/\*\*Result:\*\*\s*(.+)/g);
-  if (!resultLines || resultLines.length === 0) return "unknown";
-
-  // Use the last result line (latest attempt)
-  const lastResult = resultLines[resultLines.length - 1];
-  const match = lastResult.match(/\*\*Result:\*\*\s*(.+)/);
-  if (!match) return "unknown";
-
-  const value = match[1].trim().toLowerCase();
-  if (value.includes("success")) return "success";
-  if (value.includes("fail")) return "failed";
-  if (value.includes("in progress")) return "in_progress";
-  return "unknown";
+  return parseResult(content);
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { parseResult, isPushSyncLocked, resetPushSyncLock } from "./push";
+import { parseResult } from "../lib/log-parser";
+import { isPushSyncLocked, resetPushSyncLock } from "./push";
 
 describe("push-sync", () => {
   describe("parseResult", () => {

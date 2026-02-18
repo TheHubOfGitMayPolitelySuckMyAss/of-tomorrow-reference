@@ -242,29 +242,40 @@ function generateTasksMd(
 function groupByPhase(
   tasks: Entity[]
 ): Array<[string, Entity[]]> {
-  const phases: Array<[string, Entity[]]> = [
-    ["Phase 0 — Setup & Configuration", []],
-    ["Phase 1 — Seed Data", []],
-    ["Phase 2 — Core Libraries", []],
-    ["Phase 3 — Sync System", []],
-    ["Phase 4 — Web UI Foundation", []],
-    ["Phase 5 — Graph & System Visualization", []],
-    ["Phase 6 — Advanced Features", []],
-  ];
+  // Group by phase attribute on entity, falling back to "Uncategorized"
+  const phaseMap = new Map<number, { name: string; tasks: Entity[] }>();
 
   for (const t of tasks) {
-    const num = parseInt((t.short_id || "T0").replace("T", ""), 10);
-    if (num <= 12) phases[0][1].push(t);
-    else if (num <= 19) phases[1][1].push(t);
-    else if (num <= 28) phases[2][1].push(t);
-    else if (num <= 32) phases[3][1].push(t);
-    else if (num <= 42) phases[4][1].push(t);
-    else if (num <= 45) phases[5][1].push(t);
-    else phases[6][1].push(t);
+    const attrs = (t.attributes || {}) as Record<string, unknown>;
+    const phaseNum = typeof attrs.phase === "number"
+      ? attrs.phase
+      : typeof attrs.phase === "string"
+        ? parseInt(attrs.phase, 10)
+        : -1;
+    const phaseName = typeof attrs.phase_name === "string"
+      ? attrs.phase_name
+      : "Uncategorized";
+
+    const key = isNaN(phaseNum) ? -1 : phaseNum;
+    const existing = phaseMap.get(key);
+    if (existing) {
+      existing.tasks.push(t);
+    } else {
+      phaseMap.set(key, { name: phaseName, tasks: [t] });
+    }
   }
 
-  return phases.filter(([, tasks]) => tasks.length > 0);
+  // Sort by phase number, format as "Phase N — Name"
+  return Array.from(phaseMap.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([num, { name, tasks }]) => {
+      const label = num >= 0 ? `Phase ${num} — ${name}` : name;
+      return [label, tasks] as [string, Entity[]];
+    })
+    .filter(([, tasks]) => tasks.length > 0);
 }
+
+export { buildDepsMap, buildRefsMap, generateDecisionsMd, generateTasksMd, groupByPhase };
 
 // Run standalone
 if (process.argv[1]?.endsWith("pull.ts")) {
