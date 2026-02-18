@@ -5,6 +5,7 @@ import {
   computeSpawnPlan,
   countLogAttempts,
   findLogFile,
+  setupWorktreeEnvironment,
 } from "./loop";
 
 // Mock the paths module so parseTasksMd reads our test content
@@ -33,10 +34,12 @@ vi.mock("fs", async () => {
     readFileSync: vi.fn(),
     readdirSync: vi.fn(() => []),
     statSync: vi.fn(),
+    symlinkSync: vi.fn(),
+    lstatSync: vi.fn(),
   };
 });
 
-import { existsSync, readFileSync, readdirSync } from "fs";
+import { existsSync, readFileSync, readdirSync, symlinkSync, lstatSync } from "fs";
 
 describe("findEligibleTasks", () => {
   const tasks = [
@@ -270,5 +273,73 @@ describe("findLogFile", () => {
   it("ignores files that start with the short_id but don't have a dash", () => {
     vi.mocked(readdirSync).mockReturnValue(["T001notes.md"] as any);
     expect(findLogFile("/tmp/logs", "T001")).toBeNull();
+  });
+});
+
+describe("setupWorktreeEnvironment", () => {
+  const worktreePath = "/tmp/test-worktree";
+  // projectPath() resolves to /tmp/test-project via the mock
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("symlinks .oftomorrow and node_modules from project root", () => {
+    // Target exists in project root, doesn't exist in worktree
+    vi.mocked(existsSync).mockImplementation((p) => {
+      const path = String(p);
+      if (path.includes("/tmp/test-project/.oftomorrow")) return true;
+      if (path.includes("/tmp/test-project/node_modules")) return true;
+      return false;
+    });
+    vi.mocked(lstatSync).mockImplementation(() => {
+      throw new Error("ENOENT");
+    });
+
+    setupWorktreeEnvironment(worktreePath);
+
+    expect(symlinkSync).toHaveBeenCalledTimes(2);
+    expect(symlinkSync).toHaveBeenCalledWith(
+      "/tmp/test-project/.oftomorrow",
+      expect.stringContaining(".oftomorrow")
+    );
+    expect(symlinkSync).toHaveBeenCalledWith(
+      "/tmp/test-project/node_modules",
+      expect.stringContaining("node_modules")
+    );
+  });
+
+  it("skips items that don't exist in project root", () => {
+    vi.mocked(existsSync).mockReturnValue(false);
+
+    setupWorktreeEnvironment(worktreePath);
+
+    expect(symlinkSync).not.toHaveBeenCalled();
+  });
+
+  it("skips items that already exist in worktree", () => {
+    // Target exists in project root
+    vi.mocked(existsSync).mockReturnValue(true);
+    // Already exists in worktree (lstatSync succeeds)
+    vi.mocked(lstatSync).mockReturnValue({ isSymbolicLink: () => true } as any);
+
+    setupWorktreeEnvironment(worktreePath);
+
+    expect(symlinkSync).not.toHaveBeenCalled();
+  });
+
+  it("handles symlinkSync errors gracefully", () => {
+    vi.mocked(existsSync).mockImplementation((p) => {
+      return String(p).includes("/tmp/test-project/");
+    });
+    vi.mocked(lstatSync).mockImplementation(() => {
+      throw new Error("ENOENT");
+    });
+    vi.mocked(symlinkSync).mockImplementation(() => {
+      throw new Error("EEXIST");
+    });
+
+    // Should not throw
+    expect(() => setupWorktreeEnvironment(worktreePath)).not.toThrow();
   });
 });

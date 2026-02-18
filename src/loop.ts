@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, readdirSync, statSync } from "fs";
+import { readFileSync, existsSync, readdirSync, statSync, symlinkSync, lstatSync } from "fs";
 import { execSync, spawn, ChildProcess } from "child_process";
 import { resolve } from "path";
 import { pullSync } from "./sync/pull";
@@ -169,6 +169,48 @@ function loadIdMap(): Record<string, string> {
   }
 }
 
+// --- Worktree environment setup ---
+
+/**
+ * Symlink items from the project root into a newly created worktree so that
+ * agents can run npm test / npm run build without extra setup.
+ *
+ * Symlinks (not copies) to keep worktrees lightweight:
+ * - .oftomorrow/ → project root's .oftomorrow/ (provides config.json)
+ * - node_modules/ → project root's node_modules/ (provides dependencies)
+ */
+export function setupWorktreeEnvironment(worktreePath: string): void {
+  const root = projectPath();
+
+  const items = [".oftomorrow", "node_modules"];
+
+  for (const item of items) {
+    const target = resolve(root, item);
+    const link = resolve(worktreePath, item);
+
+    // Skip if the target doesn't exist in the project root
+    if (!existsSync(target)) {
+      console.log(`[loop] setupWorktreeEnv: ${item} not found in project root, skipping`);
+      continue;
+    }
+
+    // Skip if already exists in the worktree (e.g., checked into git or already symlinked)
+    // lstatSync is needed because existsSync returns false for broken symlinks
+    try {
+      if (lstatSync(link)) continue;
+    } catch {
+      // lstatSync throws if path doesn't exist at all — that's what we want
+    }
+
+    try {
+      symlinkSync(target, link);
+      console.log(`[loop] setupWorktreeEnv: symlinked ${item}`);
+    } catch (err) {
+      console.error(`[loop] setupWorktreeEnv: failed to symlink ${item}: ${err}`);
+    }
+  }
+}
+
 // --- Task parsing ---
 
 /**
@@ -306,6 +348,9 @@ async function spawnAgent(task: TaskEntry, model: string): Promise<boolean> {
       throw new Error(`Failed to create worktree: ${err}`);
     }
   }
+
+  // --- Set up worktree environment (symlinks) ---
+  setupWorktreeEnvironment(worktreePath);
 
   // --- Spawn agent ---
   console.log(`[loop] Spawning agent for ${shortId} — ${task.name}`);
