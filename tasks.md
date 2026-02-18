@@ -241,7 +241,7 @@
   - deps: T024, T033
   - Stock levels as cards with sparklines. Flows breakdown by period. Normal range highlighting. Notes. Time-series drill-down.
 
-- [ ] **T045** — Build feedback loop monitoring page
+- [x] **T045** — Build feedback loop monitoring page
   - refs: D010
   - deps: T024, T033
   - Active loops with evaluations, action distribution, confidence trends. LLM reasoning display. Declining confidence flags.
