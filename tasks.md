@@ -236,7 +236,7 @@
   - deps: T024, T033
   - Interactive graph: entities as nodes (colored by template, sized by connections), edges styled by behavior. Filter, zoom, pan, search. Click through to detail.
 
-- [ ] **T044** — Build stocks and flows dashboard
+- [x] **T044** — Build stocks and flows dashboard
   - refs: D011
   - deps: T024, T033
   - Stock levels as cards with sparklines. Flows breakdown by period. Normal range highlighting. Notes. Time-series drill-down.
