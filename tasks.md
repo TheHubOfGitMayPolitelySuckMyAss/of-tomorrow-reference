@@ -212,7 +212,7 @@
   - deps: T035, T038
   - Summary cards by entity type. Prediction accuracy trend. Active experiments by scale. Stocks overview. Recent build activity. Sync status with manual sync button. Semantic search bar.
 
-- [ ] **T040** — Build dev chat interface
+- [x] **T040** — Build dev chat interface
   - refs: D009, D017
   - deps: T024, T025, T033
   - Chat with persistent sessions. Project context (decisions, tasks, recent changes). Semantic search integration. Entity/edge creation via function calling.
