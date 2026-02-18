@@ -303,7 +303,7 @@
   - deps: T029
   - Supabase returns max 1000 rows by default. Pull-sync queries for tasks, decisions, and edges have no .limit() or pagination. If a company exceeds 1000 of any type, data is silently truncated. Add pagination loop to all pull-sync queries — fetch in batches of 1000 using .range(from, to) until no more rows returned. Also applies to push-sync entity lookups and any other unbounded queries in supabase.ts helpers.
 
-- [ ] **T057** — Scope pull-sync by project_id via contains edges
+- [x] **T057** — Scope pull-sync by project_id via contains edges
   - refs: D035
   - deps: T029
   - Pull-sync currently fetches ALL tasks/decisions by company_id with no project scoping. Fix: (1) Read project_id from config.json. (2) Look up the project entity by ID. (3) Fetch contains edges from the project entity. (4) Only include task/decision entities that are targets of those contains edges. (5) Similarly scope dependency, serves, and constrains edge queries to entities within the project. This is required before two projects (app-builder + platform) can coexist in the same company without their tasks/decisions merging into one tasks.md.
