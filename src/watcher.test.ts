@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { getWorktreeStatus, parseLogResult } from "./watcher";
+import { describe, it, expect, afterAll, beforeEach, afterEach } from "vitest";
+import { getWorktreeStatus, parseLogResult, parseConflictedFiles, isAutoResolveEnabled, hasConflictMarkers } from "./watcher";
 import { mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
 import { resolve } from "path";
 import { tmpdir } from "os";
@@ -60,11 +60,9 @@ describe("watcher", () => {
         writeFileSync(resolve(logsPath, `${taskId}-test.md`), logContent);
       }
 
-      // Initialize as a git repo so git commands work
       return wtPath;
     }
 
-    // Clean up after all tests
     afterAll(() => {
       if (existsSync(tmpBase)) {
         rmSync(tmpBase, { recursive: true, force: true });
@@ -95,7 +93,6 @@ describe("watcher", () => {
     it("returns in_progress when log has no result yet", () => {
       const wtPath = createTempWorktree("T096", "# T096 — Test\n\nStarting...");
       const status = getWorktreeStatus(wtPath, "t096");
-      // unknown from parse → mapped to in_progress
       expect(status.result).toBe("in_progress");
     });
 
@@ -103,6 +100,144 @@ describe("watcher", () => {
       const wtPath = createTempWorktree("T095", "**Result:** Success");
       const status = getWorktreeStatus(wtPath, "t095");
       expect(status.branch).toBe("task/t095");
+    });
+  });
+
+  describe("parseConflictedFiles", () => {
+    it("parses UU (both modified) conflicts", () => {
+      const status = "UU src/watcher.ts\nM  src/loop.ts\n";
+      expect(parseConflictedFiles(status)).toEqual(["src/watcher.ts"]);
+    });
+
+    it("parses AA (both added) conflicts", () => {
+      const status = "AA src/new-file.ts\n";
+      expect(parseConflictedFiles(status)).toEqual(["src/new-file.ts"]);
+    });
+
+    it("parses DD (both deleted) conflicts", () => {
+      const status = "DD src/removed.ts\n";
+      expect(parseConflictedFiles(status)).toEqual(["src/removed.ts"]);
+    });
+
+    it("parses DU and UD conflicts", () => {
+      const status = "DU src/a.ts\nUD src/b.ts\n";
+      expect(parseConflictedFiles(status)).toEqual(["src/a.ts", "src/b.ts"]);
+    });
+
+    it("parses multiple conflicted files", () => {
+      const status = [
+        "UU src/watcher.ts",
+        "UU src/loop.ts",
+        "AA .logs/T048-test.md",
+        "M  src/lib/paths.ts",
+        " M src/unrelated.ts",
+      ].join("\n");
+      expect(parseConflictedFiles(status)).toEqual([
+        "src/watcher.ts",
+        "src/loop.ts",
+        ".logs/T048-test.md",
+      ]);
+    });
+
+    it("returns empty for clean status", () => {
+      expect(parseConflictedFiles("")).toEqual([]);
+      expect(parseConflictedFiles("M  src/foo.ts\n")).toEqual([]);
+    });
+
+    it("handles files with spaces in path", () => {
+      const status = "UU src/my file.ts\n";
+      expect(parseConflictedFiles(status)).toEqual(["src/my file.ts"]);
+    });
+  });
+
+  describe("isAutoResolveEnabled", () => {
+    const originalEnv = process.env.WATCHER_AUTO_RESOLVE;
+
+    afterEach(() => {
+      if (originalEnv === undefined) {
+        delete process.env.WATCHER_AUTO_RESOLVE;
+      } else {
+        process.env.WATCHER_AUTO_RESOLVE = originalEnv;
+      }
+    });
+
+    it("defaults to true when env var is not set", () => {
+      delete process.env.WATCHER_AUTO_RESOLVE;
+      expect(isAutoResolveEnabled()).toBe(true);
+    });
+
+    it("defaults to true when env var is empty", () => {
+      process.env.WATCHER_AUTO_RESOLVE = "";
+      expect(isAutoResolveEnabled()).toBe(true);
+    });
+
+    it("returns false when set to 'false'", () => {
+      process.env.WATCHER_AUTO_RESOLVE = "false";
+      expect(isAutoResolveEnabled()).toBe(false);
+    });
+
+    it("returns false when set to 'FALSE'", () => {
+      process.env.WATCHER_AUTO_RESOLVE = "FALSE";
+      expect(isAutoResolveEnabled()).toBe(false);
+    });
+
+    it("returns false when set to '0'", () => {
+      process.env.WATCHER_AUTO_RESOLVE = "0";
+      expect(isAutoResolveEnabled()).toBe(false);
+    });
+
+    it("returns true when set to 'true'", () => {
+      process.env.WATCHER_AUTO_RESOLVE = "true";
+      expect(isAutoResolveEnabled()).toBe(true);
+    });
+
+    it("returns true when set to '1'", () => {
+      process.env.WATCHER_AUTO_RESOLVE = "1";
+      expect(isAutoResolveEnabled()).toBe(true);
+    });
+  });
+
+  describe("hasConflictMarkers", () => {
+    const tmpBase = resolve(tmpdir(), "conflict-markers-test-" + Date.now());
+
+    beforeEach(() => {
+      mkdirSync(tmpBase, { recursive: true });
+    });
+
+    afterAll(() => {
+      if (existsSync(tmpBase)) {
+        rmSync(tmpBase, { recursive: true, force: true });
+      }
+    });
+
+    it("returns true when file contains conflict markers", () => {
+      writeFileSync(
+        resolve(tmpBase, "conflict.ts"),
+        "line1\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> branch\nline2\n"
+      );
+      expect(hasConflictMarkers(tmpBase, ["conflict.ts"])).toBe(true);
+    });
+
+    it("returns false when file has no conflict markers", () => {
+      writeFileSync(resolve(tmpBase, "clean.ts"), "const x = 1;\n");
+      expect(hasConflictMarkers(tmpBase, ["clean.ts"])).toBe(false);
+    });
+
+    it("returns false for empty file list", () => {
+      expect(hasConflictMarkers(tmpBase, [])).toBe(false);
+    });
+
+    it("skips files that do not exist", () => {
+      expect(hasConflictMarkers(tmpBase, ["nonexistent.ts"])).toBe(false);
+    });
+
+    it("returns true if any file has markers", () => {
+      writeFileSync(resolve(tmpBase, "ok.ts"), "clean file\n");
+      writeFileSync(
+        resolve(tmpBase, "bad.ts"),
+        "<<<<<<< HEAD\nconflict\n=======\n>>>>>>> branch\n"
+      );
+      expect(hasConflictMarkers(tmpBase, ["ok.ts", "bad.ts"])).toBe(true);
     });
   });
 });
