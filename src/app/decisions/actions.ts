@@ -12,6 +12,7 @@ import {
 const DECISION_TEMPLATE_ID = "tmpl_decision";
 const CONSTRAINS_TEMPLATE_ID = "etmpl_constrains";
 const ANNOTATES_TEMPLATE_ID = "etmpl_annotates";
+const CONTAINS_TEMPLATE_ID = "etmpl_contains";
 
 // --- List types ---
 
@@ -20,6 +21,7 @@ export interface DecisionRow {
   statement: string | null;
   rationale: string | null;
   feedbackCount: number;
+  constrainedTaskCount: number;
 }
 
 // --- Detail types ---
@@ -90,6 +92,27 @@ export async function fetchDecisions(
 
   const { count } = await countQuery;
 
+  // Batch-fetch constrained task counts for all decisions
+  const decisionIds = entities.map((e) => e.id);
+  const taskCountMap = new Map<string, number>();
+  if (decisionIds.length > 0) {
+    for (let i = 0; i < decisionIds.length; i += 100) {
+      const chunk = decisionIds.slice(i, i + 100);
+      const { data: edges } = await client
+        .from("project_edges")
+        .select("source_id")
+        .eq("project_id", pid)
+        .eq("template_id", CONSTRAINS_TEMPLATE_ID)
+        .in("source_id", chunk);
+      if (edges) {
+        for (const edge of edges) {
+          const sid = (edge as unknown as { source_id: string }).source_id;
+          taskCountMap.set(sid, (taskCountMap.get(sid) ?? 0) + 1);
+        }
+      }
+    }
+  }
+
   const decisions: DecisionRow[] = entities.map((e) => {
     const attrs = e.attributes as Record<string, unknown> | null;
     const feedbackLog = attrs?.feedback_log;
@@ -98,6 +121,7 @@ export async function fetchDecisions(
       statement: (attrs?.statement as string) ?? null,
       rationale: (attrs?.rationale as string) ?? null,
       feedbackCount: Array.isArray(feedbackLog) ? feedbackLog.length : 0,
+      constrainedTaskCount: taskCountMap.get(e.id) ?? 0,
     };
   });
 
@@ -210,6 +234,133 @@ export async function fetchDecisionDetail(
     constrainedTasks,
     notes,
   };
+}
+
+// --- Creation types ---
+
+export interface DecisionCreateInput {
+  statement: string;
+  rationale: string;
+  successCriteria?: string;
+  status?: string;
+}
+
+export type { ParsedDecision } from "./parse-decisions";
+
+// --- Creation actions ---
+
+/** Get the next available D-number short_id. */
+async function getNextDecisionShortId(): Promise<string> {
+  const client = getSupabaseClient();
+  const config = getConfig();
+
+  const { data } = await client
+    .from("project_entities")
+    .select("short_id")
+    .eq("project_id", config.project_id)
+    .eq("template_id", DECISION_TEMPLATE_ID)
+    .order("short_id", { ascending: false })
+    .limit(1);
+
+  if (!data || data.length === 0) return "D001";
+
+  const lastId = (data[0] as unknown as { short_id: string | null }).short_id ?? "D000";
+  const num = parseInt(lastId.slice(1), 10) + 1;
+  return `D${String(num).padStart(3, "0")}`;
+}
+
+/** Create a single decision entity with contains edge from project. */
+export async function createDecision(
+  input: DecisionCreateInput
+): Promise<{ id: string; short_id: string }> {
+  const { createEntity, createEdge } = await import("@/lib/supabase");
+  const pid = projectId();
+
+  const shortId = await getNextDecisionShortId();
+  const now = Date.now();
+
+  const entity = await createEntity({
+    template_id: DECISION_TEMPLATE_ID,
+    name: input.statement,
+    short_id: shortId,
+    status: input.status || "active",
+    attributes: {
+      statement: input.statement,
+      rationale: input.rationale,
+      ...(input.successCriteria ? { success_criteria: input.successCriteria } : {}),
+      feedback_log: [],
+    },
+    created_at: now,
+    updated_at: now,
+  });
+
+  // Contains edge: project → decision
+  await createEdge({
+    template_id: CONTAINS_TEMPLATE_ID,
+    source_id: pid,
+    target_id: entity.id,
+    created_at: now,
+    updated_at: now,
+  });
+
+  return { id: entity.id, short_id: shortId };
+}
+
+/** Bulk create decisions from parsed markdown data. */
+export async function bulkCreateDecisions(
+  parsedDecisions: import("./parse-decisions").ParsedDecision[]
+): Promise<{ created: number; errors: string[] }> {
+  const { createEntity, createEdge } = await import("@/lib/supabase");
+  const pid = projectId();
+
+  let nextNum = parseInt((await getNextDecisionShortId()).slice(1), 10);
+  const errors: string[] = [];
+  let created = 0;
+
+  for (const decision of parsedDecisions) {
+    if (decision.errors.length > 0) {
+      errors.push(`${decision.short_id}: ${decision.errors.join(", ")}`);
+      continue;
+    }
+
+    try {
+      const shortId = `D${String(nextNum).padStart(3, "0")}`;
+      nextNum++;
+      const now = Date.now();
+
+      const entity = await createEntity({
+        template_id: DECISION_TEMPLATE_ID,
+        name: decision.statement,
+        short_id: shortId,
+        status: "active",
+        attributes: {
+          statement: decision.statement,
+          rationale: decision.rationale,
+          ...(decision.successCriteria ? { success_criteria: decision.successCriteria } : {}),
+          feedback_log: [],
+        },
+        created_at: now,
+        updated_at: now,
+      });
+
+      // Contains edge: project → decision
+      await createEdge({
+        template_id: CONTAINS_TEMPLATE_ID,
+        source_id: pid,
+        target_id: entity.id,
+        created_at: now,
+        updated_at: now,
+      });
+
+      created++;
+    } catch (err) {
+      errors.push(
+        `${decision.short_id}: ${err instanceof Error ? err.message : "Unknown error"}`
+      );
+    }
+  }
+
+  return { created, errors };
 }
 
 // --- Shared ---

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -18,10 +19,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus, FileUp } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { formatRelativeTime } from "@/lib/format-utils";
 import { DetailModal } from "@/components/detail-modal";
+import { AddDecisionModal } from "./add-decision-modal";
+import { BulkAddDecisionModal } from "./bulk-add-decision-modal";
 import { fetchDecisions, type DecisionRow } from "./actions";
 
 const PAGE_SIZE = 50;
@@ -45,9 +48,13 @@ export function DecisionsClient({
   const [page, setPage] = useState(0);
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
-  // Modal state
+  // Detail modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [modalDecisionId, setModalDecisionId] = useState<string>("");
+
+  // Creation modal state
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
 
   const loadDecisions = useCallback(async () => {
     setLoading(true);
@@ -111,16 +118,28 @@ export function DecisionsClient({
   }
 
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);
-  const COL_COUNT = 5;
+  const COL_COUNT = 6;
 
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold">Decisions</h1>
-        <p className="mt-1 text-muted-foreground">
-          Architectural decisions and constraints for this project.
-        </p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Decisions</h1>
+          <p className="mt-1 text-muted-foreground">
+            Architectural decisions and constraints for this project.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setBulkModalOpen(true)}>
+            <FileUp className="mr-1.5 size-4" />
+            Bulk Add
+          </Button>
+          <Button size="sm" onClick={() => setAddModalOpen(true)}>
+            <Plus className="mr-1.5 size-4" />
+            Add Decision
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -153,6 +172,7 @@ export function DecisionsClient({
               <TableHead className="w-[70px]">ID</TableHead>
               <TableHead>Statement</TableHead>
               <TableHead className="w-[110px]">Status</TableHead>
+              <TableHead className="w-[80px]">Tasks</TableHead>
               <TableHead className="w-[100px]">Feedback</TableHead>
               <TableHead className="w-[120px]">Updated</TableHead>
             </TableRow>
@@ -164,6 +184,7 @@ export function DecisionsClient({
                   <TableCell><Skeleton className="h-4 w-10" /></TableCell>
                   <TableCell><Skeleton className="h-4 w-64" /></TableCell>
                   <TableCell><Skeleton className="h-5 w-16" /></TableCell>
+                  <TableCell><Skeleton className="h-4 w-8" /></TableCell>
                   <TableCell><Skeleton className="h-4 w-8" /></TableCell>
                   <TableCell><Skeleton className="h-4 w-16" /></TableCell>
                 </TableRow>
@@ -191,6 +212,9 @@ export function DecisionsClient({
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={d.status} />
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {row.constrainedTaskCount > 0 ? row.constrainedTaskCount : "—"}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {row.feedbackCount > 0 ? row.feedbackCount : "—"}
@@ -246,6 +270,16 @@ export function DecisionsClient({
           companyId={companyId}
         />
       )}
+
+      {/* Creation Modals */}
+      <AddDecisionModal
+        open={addModalOpen}
+        onOpenChange={setAddModalOpen}
+      />
+      <BulkAddDecisionModal
+        open={bulkModalOpen}
+        onOpenChange={setBulkModalOpen}
+      />
     </div>
   );
 }
