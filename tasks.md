@@ -2,234 +2,361 @@
 
 ---
 
-## Phase 0 — Database Extensions & Seed Data
+## Phase 0 — Setup & Configuration
 
-- [x] **T001** — Seed additional process_templates for platform operations
-  - refs: D004, D018
-  - INSERT process_templates for: market_intelligence (scan environment for opportunities/threats), worker_task_dispatch (match tasks to qualified workers), client_feedback_loop (collect and route client feedback), sales_outreach (research, outreach, track, schedule), transcript_processing (extract entities from unstructured text). Define steps with entity_template refs and LLM routing criteria.
+- [x] **T001** — Configure Supabase MCP server in Claude Code
+  - refs: D001, D002, D016
+  - Add Supabase MCP server to Claude Code MCP config. Authenticate via browser OAuth. Create .oftomorrow/config.json with company_id, project_id, supabase url, publishable_key, and secret_key. Verify MCP connection by running list_tables.
 
-- [x] **T002** — Seed additional feedback_loop_templates for platform operations
-  - refs: D004, D018, D005, D006
-  - INSERT feedback_loop_templates for: environment_scan (reinforcing — scanning pace vs market change), cycle_time_monitor (balancing — flag increasing cycle times), blast_radius_control (balancing — exposure vs confidence), task_claim_rate (balancing — claim rates trigger pricing/cert adjustments), worker_churn_detection (balancing — declining activity triggers check-in).
+- [x] **T002** — Apply migration: entity_templates table
+  - refs: D003, D004, D005
+  - deps: T001
+  - CREATE TABLE entity_templates per Systems Framework schema. Columns: id TEXT PK, company_id, name, slug, description, attribute_schema JSONB, input_schema JSONB, output_schema JSONB, lifecycle_states JSONB, icon, color, config JSONB, requires_prediction BOOLEAN, has_guardrails BOOLEAN, created_at, updated_at. UNIQUE(company_id, slug). RLS with company_id policies.
 
-- [x] **T003** — Seed Cynefin-aware experiment defaults
-  - refs: D005
-  - UPDATE experiment entity_template config with scale-specific defaults. Portfolio: {sop_confidence: 0.6, max_days_to_kill: 14, min_sample: 3}. Business: {sop_confidence: 0.75, max_days_to_kill: 7, min_sample: 5}. Execution: {sop_confidence: 0.9, max_days_to_kill: 2, min_sample: 20, require_statistical_significance: true}.
+- [x] **T003** — Apply migration: entities table
+  - refs: D003, D005
+  - deps: T002
+  - CREATE TABLE entities per Systems Framework schema. Columns: id TEXT PK, company_id, template_id FK, name, short_id, status, attributes JSONB, input_data JSONB, output_data JSONB, hypothesis, prediction JSONB, result JSONB, delta JSONB, decision, adjusted_variable, guardrail_metrics JSONB, assignee_type, assignee_id, version INTEGER, parent_id self-FK, stock_observations JSONB, created_at, updated_at, created_by. Indexes on company_id, template_id, status, short_id, parent_id. GIN index on attributes. RLS.
+
+- [x] **T004** — Apply migration: edge_templates table
+  - refs: D003, D006
+  - deps: T001
+  - CREATE TABLE edge_templates per Systems Framework schema. Columns: id TEXT PK, company_id, name, slug, description, source_template_ids JSONB, target_template_ids JSONB, attribute_schema JSONB, edge_behavior TEXT, trigger_config JSONB, max_outgoing, max_incoming, config JSONB, created_at, updated_at. UNIQUE(company_id, slug). RLS.
+
+- [x] **T005** — Apply migration: edges table
+  - refs: D003, D006
+  - deps: T003, T004
+  - CREATE TABLE edges per Systems Framework schema. Columns: id TEXT PK, company_id, template_id FK, source_id FK, target_id FK, attributes JSONB, status, sort_order INTEGER, created_at, updated_at. UNIQUE(template_id, source_id, target_id). Indexes on source_id, target_id, template_id, company_id. RLS.
+
+- [x] **T006** — Apply migration: process_templates table
+  - refs: D003, D008
+  - deps: T002, T004
+  - CREATE TABLE process_templates per Systems Framework schema. Columns: id TEXT PK, company_id, name, slug, description, purpose TEXT, steps JSONB, feedback_loops JSONB, required_certifications JSONB, default_guardrails JSONB, is_sop BOOLEAN, sop_confidence NUMERIC, version INTEGER, parent_id self-FK, performance JSONB, config JSONB, created_at, updated_at. UNIQUE(company_id, slug, version). RLS.
+
+- [x] **T007** — Apply migration: processes table
+  - refs: D003, D008
+  - deps: T006, T003
+  - CREATE TABLE processes per Systems Framework schema. Columns: id TEXT PK, company_id, template_id FK, template_version INTEGER, name, current_step_id, step_state JSONB, status, completion_pct NUMERIC, handoff_notes, hypothesis, prediction JSONB, result JSONB, delta JSONB, decision, parent_entity_id FK, created_at, updated_at, started_at, completed_at. Indexes on company_id, template_id, status, parent_entity_id. RLS.
+
+- [x] **T008** — Apply migration: stocks_and_flows table
+  - refs: D003, D011
+  - deps: T003
+  - CREATE TABLE stocks_and_flows per Systems Framework schema. Columns: id TEXT PK, company_id, entity_id FK, stock_name, level NUMERIC, unit, flows JSONB, period_start TIMESTAMPTZ, period_end TIMESTAMPTZ, source_type, source_ref, created_at. Indexes on (entity_id, stock_name, created_at DESC), (company_id, created_at DESC), (period_start, period_end). RLS.
+
+- [x] **T009** — Apply migration: feedback_loop_templates table
+  - refs: D003, D010
+  - deps: T002
+  - CREATE TABLE feedback_loop_templates per Systems Framework schema. Columns: id TEXT PK, company_id, name, slug, description, loop_type TEXT, observation JSONB, evaluation_criteria TEXT, available_actions JSONB, data_to_include JSONB, min_confidence NUMERIC, is_active BOOLEAN, version INTEGER, parent_id self-FK, config JSONB, created_at, updated_at. UNIQUE(company_id, slug, version). RLS.
+
+- [x] **T010** — Enable pgvector and add embedding column to entities
+  - refs: D029
+  - deps: T003
+  - CREATE EXTENSION IF NOT EXISTS vector; ALTER TABLE entities ADD COLUMN embedding vector(1536); CREATE INDEX idx_entities_embedding ON entities USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100). Nullable. Verify with test INSERT and cosine similarity query.
+
+- [x] **T011** — Add entity_history table and trigger
+  - refs: D031
+  - deps: T003
+  - CREATE TABLE entity_history (id TEXT PK, entity_id FK, company_id, old_status, new_status, attribute_diff JSONB, changed_by, changed_at TIMESTAMPTZ DEFAULT NOW()). Index on (entity_id, changed_at DESC). RLS. Trigger: on UPDATE of entities, if status or attributes changed, insert history record. On DELETE, insert with old values. Skip timestamp-only changes.
+
+- [x] **T012** — Create Supabase Storage bucket for large payloads
+  - refs: D030
+  - deps: T001
+  - Create 'entity-files' bucket in Supabase Storage. RLS scoped by company_id in path: entity-files/{company_id}/{entity_id}/{filename}. Max 50MB.
 
 ---
 
-## Phase 1 — Platform App Scaffold
+## Phase 1 — Seed Data
 
-- [x] **T004** — Initialize platform Next.js 15 project
-  - refs: D002, D023
-  - Create Next.js 15 app: App Router, TypeScript, Tailwind (dark default), shadcn/ui. Add @supabase/supabase-js, ulid, ajv, openai (for embeddings). Configure .oftomorrow/config.json pointing to shared Supabase with platform project_id. Set up app-builder as git submodule in dev/.
+- [x] **T013** — Seed entity_templates: all 14 default types
+  - refs: D005, D025
+  - deps: T002
+  - INSERT entity_templates for: business, experiment, task, decision, worker, certification, contact, project, metric, tool, alert, improvement_suggestion, loop_evaluation, note. Define attribute_schema, input/output schemas, lifecycle_states, requires_prediction, has_guardrails per Systems Framework Section 9.
 
-- [x] **T005** — Create shared library: entity/edge/process CRUD with embeddings
-  - refs: D003
-  - deps: T004
-  - src/lib/supabase.ts with entity/edge/process helpers (same pattern as app-builder). Add embedding generation on createEntity/updateEntity via embeddings API. Add semanticSearch(query, templateSlug?, limit?). Add getEntityHistory(entityId). Tests.
+- [x] **T014** — Seed edge_templates: all 15 default types
+  - refs: D006, D025
+  - deps: T004, T013
+  - INSERT edge_templates for: contains, depends_on, serves, constrains, assigned_to, holds_certification, requires_certification, associated_with, measures, improved_from, triggers, used_by, proposes_improvement_to, evaluated_by, annotates. Define source/target constraints, attribute_schema, edge_behavior per Systems Framework Section 9.
 
-- [x] **T006** — Create trend summary utility
+- [x] **T015** — Seed process_templates: all 7 default workflows
+  - refs: D008, D025
+  - deps: T013, T014
+  - INSERT: learning_loop (is_sop=true), software_build, business_validation, worker_onboarding, customer_interview, ad_experiment, certification_flow. Define purpose, steps with LLM routing, feedback_loops per Systems Framework Sections 6 and 8.
+
+- [x] **T016** — Seed feedback_loop_templates: all 5 default loops
+  - refs: D010, D025
+  - deps: T013
+  - INSERT: learning_loop (balancing), worker_skill_progression (reinforcing), dynamic_pricing (balancing), pipeline_regulation (balancing), business_compounding (reinforcing). Define observation, evaluation_criteria, available_actions, data_to_include per Systems Framework Section 7.
+
+- [x] **T017** — Seed entities: Of Tomorrow company + platform business + app-builder project
+  - refs: D016, D018
+  - deps: T003, T013
+  - INSERT foundational entities. Create contains edges.
+
+- [x] **T018** — Seed entities: all decisions D001-D032 as decision-type entities
+  - refs: D005, D026
+  - deps: T017
+  - INSERT each decision with short_id, attributes (statement, rationale, success_criteria), status = 'active'. Create contains and constrains edges.
+
+- [x] **T019** — Seed entities: all tasks T001-T047 as task-type entities
+  - refs: D005, D027
+  - deps: T018
+  - INSERT each task with short_id, attributes (instructions, priority), status = 'pending'. Create contains, depends_on, and serves edges.
+
+---
+
+## Phase 2 — Core Libraries
+
+- [x] **T020** — Initialize Next.js 15 project with TypeScript + Tailwind + shadcn/ui
+  - refs: D017, D032
+  - deps: T001
+  - create-next-app with app router + TypeScript + Tailwind. Add shadcn/ui, vitest, tsx, @supabase/supabase-js, ulid, ajv. Configure dark theme as default in Tailwind config and layout.
+
+- [x] **T021** — Create config reader (src/lib/config.ts)
+  - refs: D001
+  - deps: T020
+
+- [x] **T022** — Create ULID helper (src/lib/ulid.ts)
+  - refs: D002
+  - deps: T020
+
+- [x] **T023** — Create path resolution module (src/lib/paths.ts)
+  - refs: D021
+  - deps: T020
+  - Centralized resolveProjectRoot() with PROJECT_ROOT env support. Export path helpers. Tests.
+
+- [x] **T024** — Create Supabase client with entity/edge helpers (src/lib/supabase.ts)
+  - refs: D001, D003, D005, D006
+  - deps: T021, T022
+  - Typed client. Entity CRUD. Edge CRUD. Process helpers. All auto-scope by company_id. Tests.
+
+- [x] **T025** — Create embedding helper (src/lib/embeddings.ts)
+  - refs: D029
+  - deps: T024
+  - generateEmbedding(text). upsertEntityEmbedding(entityId). semanticSearch(query, options?). findSimilarEntities(entityId, limit?). Tests.
+
+- [x] **T026** — Create JSON Schema validator (src/lib/schema-validator.ts)
+  - refs: D004, D020
+  - deps: T020
+  - validateAttributes(schema, data). validateInputOutput(inputSchema, data). Primitive type enforcement. Tests.
+
+- [x] **T027** — Create file storage helper (src/lib/file-storage.ts)
+  - refs: D030
+  - deps: T024
+  - uploadEntityFile(entityId, file, filename). isLargePayload(data). storeInputOutput(entityId, field, data) — auto-routes inline vs file storage. Markdown for large text. Tests.
+
+- [x] **T028** — Create prediction enforcement middleware (src/lib/prediction-guard.ts)
   - refs: D007
-  - deps: T004
-  - src/lib/trend-summary.ts. summarizeTrend(entityId, stockName, periods?) → {direction, magnitude_pct, duration_periods, summary}. Reads recent stocks_and_flows, computes linear trend. Summary string for LLM context. Tests.
-
-- [x] **T007** — Create communication abstraction layer
-  - refs: D010
-  - deps: T004
-  - src/lib/communication.ts. Interface: CommunicationChannel { send, sendTaskOffer, sendTrainingNotification, listen }. Implement DiscordChannel as v1 provider. Route by worker notification preferences. Tests with mock channel.
-
-- [x] **T008** — Build platform app layout with navigation
-  - refs: D002, D023
-  - deps: T004
-  - Dark theme default. Sidebar sections: Overview (Dashboard, Businesses, Portfolio), Operations (Experiments, Tasks, Workers, Projects), Intelligence (Contacts, Learning Store, Market Signals), System (Processes, Stocks & Flows, Feedback Loops, Graph), Tools (Chat, Settings).
+  - deps: T024
+  - canTransitionStatus(entity, newStatus). Checks requires_prediction + is_executing. Prediction immutability. Tests.
 
 ---
 
-## Phase 2 — Core Business Operations
+## Phase 3 — Sync System
 
-- [x] **T009** — Build business management pages
-  - refs: D004
-  - deps: T005, T008
-  - Build business management pages
+- [x] **T029** — Build pull-sync (src/sync/pull.ts)
+  - refs: D024, D023
+  - deps: T024
+  - Pull task and decision entities via contains edges. Generate tasks.md and decisions.md. Create .logs/. Maintain id-map.json. Standalone: npx tsx src/sync/pull.ts.
 
-- [x] **T010** — Build experiment lifecycle pages
-  - refs: D005, D009
-  - deps: T005, T008
-  - Build experiment lifecycle pages
+- [x] **T030** — Build push-sync (src/sync/push.ts)
+  - refs: D024, D023, D029
+  - deps: T024, T025, T029
+  - Read .logs/. Parse results. Update entity status. Call upsertEntityEmbedding() on changes. Drift detection + mutex. Standalone: npx tsx src/sync/push.ts. Tests.
 
-- [x] **T011** — Build prediction accuracy dashboard
-  - refs: D006, D019
-  - deps: T005, T006, T008
-  - Build prediction accuracy dashboard
+- [x] **T031** — Build TypeScript loop runner (src/loop.ts)
+  - refs: D022
+  - deps: T029, T030
+  - Pull-sync → find eligible → claim → create worktree → spawn Claude Code (fire-and-forget). MAX_PARALLEL, --max-tasks, --max-iterations.
+
+- [x] **T032** — Build filesystem watcher (src/watcher.ts)
+  - refs: D022, D023
+  - deps: T030, T031
+  - Poll worktrees every 30s. Success: commit + merge + push-sync + pull-sync + commit sync state + cleanup. Failed: commit + update status. LLM merge conflict resolution. Post-sync commit.
 
 ---
 
-## Phase 3 — Worker Management
+## Phase 4 — Web UI Foundation
 
-- [x] **T012** — Build worker registration and profile pages
-  - refs: D010, D015
-  - deps: T005, T007, T008
-  - Build worker registration and profile pages
+- [x] **T033** — Build app layout with sidebar navigation
+  - refs: D017, D032
+  - deps: T020
+  - Dark theme default. Sidebar: Dashboard, Entities, Processes, Graph, Logs, Chat, Settings. Collapsible on mobile. Active route highlighting.
 
-- [x] **T013** — Build certification and training system
+- [x] **T034** — Build Settings page
+  - refs: D001, D021
+  - deps: T024, T033
+  - Supabase connection testing, company/project selection, PROJECT_ROOT config, project initialization, sync health.
+
+- [x] **T035** — Build entity list page
+  - refs: D005, D017
+  - deps: T024, T033
+  - Generic list for any template type. Filter by status and template. Sort. Real-time subscription. Click row → detail.
+
+- [x] **T036** — Build entity detail page
+  - refs: D005, D007, D017, D030
+  - deps: T035, T026, T027
+  - Dynamic attribute rendering from template schema. File download for large payloads. Entity history timeline. Learning loop fields. Connected edges grouped by type. Note creation (note entity + annotates edge). Prediction guard on status transitions.
+
+- [x] **T037** — Build entity creation forms with dynamic schema rendering
+  - refs: D005, D004, D020, D030
+  - deps: T036, T026, T027
+  - Dynamic form from template attribute_schema. Primitive type → input mapping (string→text, number→number, boolean→checkbox, date→datepicker, url→url, file types→upload). Nested objects/arrays with expandable sections. Auto-assign next short_id. Bulk creation via markdown textarea. Same forms used for process step input collection from humans.
+
+- [x] **T038** — Build process list and detail pages
+  - refs: D008, D017
+  - deps: T024, T033
+  - Process list: template name, status, current step, completion %. Detail: step-by-step view with entity links, routing decisions with LLM reasoning. Actions: pause, resume, hand off.
+
+- [x] **T039** — Build dashboard page
+  - refs: D017, D019
+  - deps: T035, T038
+  - Summary cards by entity type. Prediction accuracy trend. Active experiments by scale. Stocks overview. Recent build activity. Sync status with manual sync button. Semantic search bar.
+
+- [x] **T040** — Build dev chat interface
+  - refs: D009, D017
+  - deps: T024, T025, T033
+  - Chat with persistent sessions. Project context (decisions, tasks, recent changes). Semantic search integration. Entity/edge creation via function calling.
+
+- [x] **T041** — Build build runner page
+  - refs: D022, D017
+  - deps: T031, T033
+  - Run Next Task / Run All Eligible buttons. Spawn loop.ts via API route. Stream stdout/stderr via SSE. Terminal display with ANSI colors. Persist output. Push-sync on completion.
+
+- [x] **T042** — Build logs viewer page
   - refs: D017
-  - deps: T005, T008
-  - Build certification and training system
-
-- [x] **T014** — Build task matching and dispatch engine
-  - refs: D015, D014, D016
-  - deps: T005, T007, T012, T013
-  - Build task matching and dispatch engine
-
-- [x] **T015** — Build dynamic pricing system
-  - refs: D014
-  - deps: T014, T002
-  - Build dynamic pricing system
+  - deps: T024, T033
+  - Task entities with log data. Expandable attempt history. Color-coded result badges. Real-time subscription.
 
 ---
 
-## Phase 4 — Intelligence & Learning
+## Phase 5 — Graph & System Visualization
 
-- [x] **T016** — Build contact intelligence pages
-  - refs: D012
-  - deps: T005, T008
-  - Build contact intelligence pages
+- [x] **T043** — Build graph visualization page
+  - refs: D006
+  - deps: T024, T033
+  - Interactive graph: entities as nodes (colored by template, sized by connections), edges styled by behavior. Filter, zoom, pan, search. Click through to detail.
 
-- [x] **T017** — Build transcript processing pipeline
+- [x] **T044** — Build stocks and flows dashboard
   - refs: D011
-  - deps: T005, T007
-  - Build transcript processing pipeline
+  - deps: T024, T033
+  - Stock levels as cards with sparklines. Flows breakdown by period. Normal range highlighting. Notes. Time-series drill-down.
 
-- [x] **T018** — Build learning store search
-  - refs: D003
-  - deps: T005, T008
-  - Build learning store search
-
-- [x] **T019** — Build market intelligence system
-  - refs: D018
-  - deps: T005, T017
-  - Build market intelligence system
+- [x] **T045** — Build feedback loop monitoring page
+  - refs: D010
+  - deps: T024, T033
+  - Active loops with evaluations, action distribution, confidence trends. LLM reasoning display. Declining confidence flags.
 
 ---
 
-## Phase 5 — System Visualization & Operations
+## Phase 6 — Advanced Features
 
-- [x] **T020** — Build stocks and flows operations dashboard
-  - refs: D006
-  - deps: T005, T006, T008
-  - Build stocks and flows operations dashboard
+- [x] **T046** — Build process template editor
+  - refs: D008, D013
+  - deps: T038, T043
+  - Visual drag-and-drop step editor. Entity template selection per step. Static and LLM routing config. I/O schema compatibility. Version management: fork, compare, promote to SOP.
 
-- [x] **T021** — Build feedback loop operations center
-  - refs: D010
-  - deps: T005, T008
-  - Build feedback loop operations center
+- [x] **T047** — Build entity template editor
+  - refs: D004, D005
+  - deps: T037
+  - JSON Schema visual builder for attribute/input/output schemas. Primitive type dropdown. Lifecycle state editor. Form preview.
 
-- [x] **T022** — Build system graph explorer
-  - refs: D004
-  - deps: T005, T008
-  - Build system graph explorer
+- [x] **T048** — LLM-based merge conflict resolution in watcher
+  - refs: D022
+  - deps: T032
+  - Replace the naive theirs-wins conflict resolution in watcher.ts with LLM-based resolution using Claude Code. Reference the old app-builder implementation at ../app-builder/src/watcher.ts. Key steps: (1) Detect conflicts via git status --porcelain (UU/AA/DD/DU/UD markers). (2) Read full conflicted file contents with conflict markers. (3) Read the task log file for context on what the branch was doing. (4) Spawn claude with -p prompt explaining both sides of each conflict, the task context, and instructions to edit files only (no git commands). Use --max-turns 10 and --dangerously-skip-permissions. (5) Validate resolution: check no conflict markers remain, run tsc --noEmit. (6) If valid, git add -A and commit. (7) If invalid, git merge --abort and leave worktree intact for manual resolution. (8) Create safety branch pre-resolve-{taskId} before attempting, delete on success. (9) Controllable via WATCHER_AUTO_RESOLVE env var (default true). Export parseConflictedFiles and isAutoResolveEnabled for testing.
 
-- [x] **T023** — Build process monitoring dashboard
-  - refs: D008
-  - deps: T005, T008
-  - Build process monitoring dashboard
+- [x] **T049** — Fix path resolution for submodule install
+  - refs: D021
+  - deps: T023, T021
+  - The old app-builder iterated 3 times on this (T058, T068, T080). Fix resolveProjectRoot() in paths.ts to walk up the directory tree and find the outermost .oftomorrow/config.json. This is critical for submodule installs where cwd is /dev but config is in parent. Remove the duplicate resolveProjectRoot() in config.ts — import from paths.ts instead. Add devToolRoot() helper (always cwd) distinct from projectPath() (outermost config ancestor). Update the build API route (T041) to use devToolRoot for locating loop.ts. Reference old app-builder src/lib/paths.ts for the battle-tested implementation. Add tests including macOS /var → /private/var realpathSync edge case.
 
----
-
-## Phase 6 — Communication & Integration
-
-- [x] **T024** — Build Discord bot for worker interaction
-  - refs: D010
-  - deps: T007, T014
-  - Build Discord bot for worker interaction
-
-- [x] **T025** — Build embedded feedback widget for test apps
-  - refs: D013
-  - deps: T005
-  - Build embedded feedback widget for test apps
-
-- [x] **T026** — Build calendar and scheduling integration
+- [x] **T050** — Harden Supabase client with company_id scoping
   - refs: D016
-  - deps: T007, T014
-  - Build calendar and scheduling integration
+  - deps: T024
+  - Fix security gaps in src/lib/supabase.ts. (1) Add company_id scoping to getEntity(), deleteEntity(), updateEntity(), deleteEdge() — all currently filter only by id, bypassing tenant isolation. (2) Add a comment/guard warning that this module uses the service role key (secret_key) and must NEVER be imported from client components. Consider splitting into supabase-server.ts (service role for sync/CLI) and supabase-client.ts (publishable key for browser). (3) Add .neq(status, newStatus) guard to status update queries to prevent duplicate trigger fires.
+
+- [x] **T051** — Add retry logic with exponential backoff for Supabase calls
+  - refs: D001
+  - deps: T024
+  - Create src/lib/retry.ts with withRetry() wrapper. Exponential backoff (100ms base, 3 retries). Only retry on network errors (ECONNREFUSED, ECONNRESET, ETIMEDOUT, ENOTFOUND, EAI_AGAIN, fetch failed), not application errors. Wrap all Supabase calls in pull-sync and push-sync with withRetry(). Reference old app-builder src/lib/retry.ts for the proven implementation. Export for testing, add unit tests.
+
+- [x] **T052** — Add loop safety: max-attempts, task claiming, push-sync mutex
+  - refs: D022
+  - deps: T031, T030
+  - Three related safety improvements for the loop/sync system: (1) Max-attempts enforcement in loop.ts — before spawning, count attempts in the task log file. If >= MAX_ATTEMPTS (default 3), auto-fail the task in DB and skip. (2) Task claiming with optimistic locking — add claimTask() to supabase.ts that sets status=in_progress with a .neq(status, in_progress) guard, preventing double-claiming. Check claim succeeded before creating worktree. (3) Push-sync mutex — add in-memory lock to prevent concurrent push-sync runs. If locked, skip and log. Reference old app-builder for all three patterns.
+
+- [x] **T053** — Harden watcher with battle-tested patterns from old app-builder
+  - refs: D022
+  - deps: T032, T048
+  - Port proven watcher improvements from old app-builder: (1) Use git worktree list --porcelain instead of readdirSync for worktree discovery — authoritative source with branch info. (2) Add MERGE_HEAD guard — check for .git/MERGE_HEAD at start of each poll, skip pass if present. (3) Add stale code detection — snapshot mtimes of watcher.ts, push.ts, pull.ts, supabase.ts at startup, warn with ANSI banner if they change. (4) Replace git add -A with explicit file staging to avoid committing unwanted files. (5) Add git worktree prune after cleanup. (6) Add SIGTERM wait before worktree removal in loop.ts SIGINT handler — give child process time to exit.
+
+- [x] **T054** — DRY cleanup: deduplicate functions, exclude worktree tests, add pull-sync tests
+  - deps: T029, T030, T032
+  - Code quality cleanup: (1) Extract shared parseResult() into src/lib/log-parser.ts — currently duplicated in watcher.ts and push.ts. Both should import from shared module. (2) Remove duplicate resolveProjectRoot() from config.ts (covered by T049 but list here for tracking). (3) Add exclude pattern for worktrees/ to vitest.config.ts — currently runs tests from active worktrees doubling the count. (4) Add pull-sync tests — this is the most critical sync file with zero coverage. Test task/decision markdown generation, id-map output, edge case handling. (5) Remove hardcoded phase ranges in pull-sync groupByPhase. (6) Remove worktree path from agent spawn prompt — agent already has cwd set, absolute path causes confusion.
+
+- [x] **T055** — Fix worktree environment: config.json, node_modules, npm install
+  - deps: T031, T032
+  - Worktrees created by loop.ts lack .oftomorrow/config.json and node_modules, causing test failures and build errors in agents. Fix: (1) After creating worktree, symlink .oftomorrow/config.json from parent project root into the worktree. (2) After creating worktree, run npm install (or symlink node_modules) so dependencies like @xyflow/react are available. (3) Consider symlinking rather than copying to keep worktrees lightweight. Test that agents can run npm test and npm run build in worktrees without errors.
+
+- [x] **T056** — Add pagination to pull-sync Supabase queries
+  - refs: D001
+  - deps: T029
+  - Supabase returns max 1000 rows by default. Pull-sync queries for tasks, decisions, and edges have no .limit() or pagination. If a company exceeds 1000 of any type, data is silently truncated. Add pagination loop to all pull-sync queries — fetch in batches of 1000 using .range(from, to) until no more rows returned. Also applies to push-sync entity lookups and any other unbounded queries in supabase.ts helpers.
+
+- [x] **T057** — Scope pull-sync by project_id via contains edges
+  - refs: D035
+  - deps: T029
+  - Pull-sync currently fetches ALL tasks/decisions by company_id with no project scoping. Fix: (1) Read project_id from config.json. (2) Look up the project entity by ID. (3) Fetch contains edges from the project entity. (4) Only include task/decision entities that are targets of those contains edges. (5) Similarly scope dependency, serves, and constrains edge queries to entities within the project. This is required before two projects (app-builder + platform) can coexist in the same company without their tasks/decisions merging into one tasks.md.
+
+- [x] **T058** — Create project_entities and project_edges Postgres views
+  - refs: D036, D035
+  - Apply migration to create two views: (1) project_entities — joins entities through contains edges from project-type entities, adding a project_id column. (2) project_edges — includes edges where both source and target belong to the same project, adding project_id. Handle entities that belong to multiple projects (one row per project). Verify views return correct counts for app-builder vs platform. Templates remain unscoped (company-wide).
+
+- [x] **T059** — Update Supabase helpers and UI server actions to use project-scoped views
+  - refs: D036
+  - deps: T058
+  - Update src/lib/supabase.ts helpers (listEntities, getEdgesForEntity, listAllEdges) to query from project_entities/project_edges views with .eq(project_id, config.project_id). Update all server actions in src/app/ that query entities or edges directly: dashboard/actions.ts, entities/actions.ts, entities/[id]/actions.ts, graph/actions.ts, processes/actions.ts, stocks/actions.ts, feedback-loops/actions.ts, entities/new/actions.ts. Update real-time subscriptions to include project scoping. Verify all pages show only current project data.
+
+- [x] **T060** — Enable Supabase real-time publication for core tables
+  - refs: D037
 
 ---
 
-## Phase 7 — Advanced Operations
+## Phase 7 — UI Redesign
 
-- [x] **T027** — Build A/B testing deployment system
-  - refs: D019
-  - deps: T005, T009
-  - Build A/B testing deployment system
+- [x] **T061** — Extract shared UI components
+  - Extract duplicated StatusBadge, formatDateTime, formatRelativeTime from dashboard-client.tsx, entities-client.tsx, logs-client.tsx into shared files: src/components/status-badge.tsx and src/lib/format-utils.ts. Update all existing files to import from the shared location. Verify no duplicate definitions remain. Run npm run build and npm test to confirm.
 
-- [x] **T028** — Build stock observation collection scheduler
-  - refs: D006
-  - deps: T005, T006
-  - Build stock observation collection scheduler
+- [ ] **T062** — Create tasks list page
+  - deps: T061
+  - Create /tasks route with 3 files: src/app/tasks/page.tsx (server component), src/app/tasks/actions.ts (server actions), src/app/tasks/tasks-client.tsx (client component). Actions: fetchTasks() queries project_entities where template_id=tmpl_task, batch-fetches etmpl_depends_on edges, resolves deps into {short_id, name, status}[]. Extract priority, phase, phase_name from entity.attributes. Client: table with columns ID, Title, Status, Priority, Phase, Deps (as badges), Updated. Add status and phase filter dropdowns. Real-time Supabase subscription on entities table. Click row navigates to /tasks/[id]. Follow pattern from src/app/logs/actions.ts which already uses TASK_TEMPLATE_ID. Use shared StatusBadge from T061.
 
-- [x] **T029** — Build improvement suggestion and SOP management system
-  - refs: D005
-  - deps: T005, T008, T023
-  - Build improvement suggestion and SOP management system
+- [ ] **T063** — Create task detail page
+  - deps: T062
+  - Create /tasks/[id] route with 3 files: src/app/tasks/[id]/page.tsx, src/app/tasks/[id]/actions.ts, src/app/tasks/[id]/task-detail-client.tsx. Server actions: fetchTaskDetail(id) gets entity + edges, resolves etmpl_depends_on edges into dep task entities, resolves etmpl_constrains edges into decision entities (source=decision, target=task per pull.ts:201-212), fetches build logs from /api/logs endpoint. Display: header with short_id + name + status badge, instructions card (from attributes.instructions), dependencies card (linked to /tasks/[depId]), decision references card (linked to /decisions/[decId]), build log history showing attempts with approach/result, notes section. Real-time subscription. Use shared components from T061.
 
-- [x] **T030** — Build portfolio management dashboard
-  - refs: D004, D018
-  - deps: T009, T011, T020
-  - Build portfolio management dashboard
+- [ ] **T064** — Create decisions list page
+  - deps: T061
+  - Create /decisions route with 3 files: src/app/decisions/page.tsx, src/app/decisions/actions.ts, src/app/decisions/decisions-client.tsx. Actions: fetchDecisions() queries project_entities where template_id=tmpl_decision, extracts statement and rationale from entity.attributes. Client: table with columns ID, Statement (from attributes.statement or entity.name), Status, Feedback count. Status filter dropdown (active, challenged, revised, killed, ab_testing). Real-time Supabase subscription. Click row navigates to /decisions/[id]. Use shared StatusBadge from T061.
 
-- [x] **T031** — Build manual business idea research process template
-  - refs: D018
-  - deps: T001
-  - Build manual business idea research process template
+- [ ] **T065** — Create decision detail page
+  - deps: T064
+  - Create /decisions/[id] route with 3 files: src/app/decisions/[id]/page.tsx, src/app/decisions/[id]/actions.ts, src/app/decisions/[id]/decision-detail-client.tsx. Actions: fetchDecisionDetail(id) gets entity + edges, resolves etmpl_constrains edges to find constrained tasks (this decision is source, tasks are targets). Display: header with short_id + statement + status badge, rationale card, success criteria card, constrained tasks card (linked to /tasks/[id]), feedback section, challenge/revise action buttons. Real-time subscription. Use shared components from T061.
 
-- [x] **T032** — Build human fallback task template for blocked scrapers
-  - refs: D018
-  - deps: T001
-  - Build human fallback task template for blocked scrapers
+- [ ] **T066** — Restructure sidebar and remove generic pages
+  - refs: D038
+  - deps: T062, T064
+  - Modify src/components/app-sidebar.tsx to have two nav groups: Project (Dashboard, Tasks, Decisions, Build, Logs) and Tools (Graph, Chat, Settings). Remove all other nav items. Then DELETE all generic pages that no longer have nav entries: src/app/entities/ (entire directory), src/app/processes/ (entire directory), src/app/process-templates/ (entire directory), src/app/entity-templates/ (entire directory), src/app/stocks/ (entire directory), src/app/feedback-loops/ (entire directory). Remove any imports or references to deleted pages from other files. Run npm run build to verify no broken imports. Per D038: no dead code, if it is not in the nav, delete it.
 
----
+- [ ] **T067** — Redesign dashboard for task-focused workflow
+  - deps: T062, T064
+  - Modify src/app/dashboard/actions.ts and src/app/dashboard/dashboard-client.tsx. New dashboard layout: (1) Summary cards row - Total Tasks, In Progress, Failed, Completed, Completion percentage, Test Health indicator. (2) Two-column section - left: Recent Activity showing last 8 task log entries with result badge, task short_id, approach text, cost; right: Decisions Needing Attention showing challenged or ab_testing decisions. (3) Quick Actions row - Start Build, View Tasks, View Decisions, View Logs buttons. Remove all generic content: entity counts by template, stocks overview, active processes table, experiments status. Fetch task data by filtering entities with template_id=tmpl_task. Reference old app-builder dashboard at ../app-builder/src/components/dashboard.tsx for layout patterns.
 
-## Phase 8 — Bug Fixes & Quality
+- [ ] **T068** — Add test health API endpoint
+  - Create src/app/api/test-health/route.ts. This API route runs npx vitest run --reporter=json in the parent project directory (resolve via config projectRoot or ../), parses the JSON output, and returns {total, passed, failed, duration}. Handle errors gracefully (vitest not installed, no tests found, test runner crash). The dashboard summary card will call this endpoint to show test health. Reference implementation at ../app-builder/src/app/(dashboard)/api/test-health/route.ts.
 
-- [x] **T033** — Fix getEntityRoute missing export
-  - The build fails because getEntityRoute is used in several components but not exported from the shared library. Find where getEntityRoute is defined (likely in src/lib/ or src/utils/), verify its implementation maps entity template IDs to URL routes, and ensure it is properly exported. Run next build to confirm the fix resolves the compilation error.
-
-- [x] **T034** — Verify and align Next.js version configuration
-  - T004 installed Next.js but the version may have shifted to 16.x (beyond the intended 15 App Router). Check package.json for the actual installed version. If on 16.x, evaluate whether to pin to 15.x or embrace 16.x. Update package.json accordingly. Verify next build and next dev still work. Update any documentation references to the correct version.
-
-- [x] **T035** — Add server action tests for layout and page modules
-  - deps: T033
-  - T008 (app layout), T009 (business pages), T010 (experiment pages), and T011 (prediction dashboard) created server actions but no tests. Write vitest tests for each server action module covering: successful CRUD operations, error handling, input validation. Follow the test patterns established in T005. Target files: src/app/businesses/actions.ts, src/app/experiments/actions.ts, and any other actions.ts files from T008-T011.
-
-- [x] **T036** — Validate z-test statistical implementation
-  - T027 implemented a hand-rolled z-test for proportions in the A/B testing analysis. Validate the statistical formulas against a reference implementation (e.g., scipy.stats). Write tests with known inputs and expected outputs to confirm: pooled proportion calculation, z-score computation, p-value derivation, confidence interval bounds. If errors are found, fix the implementation. Consider whether to add a lightweight stats library instead of hand-rolling.
-
-- [x] **T037** — Add UI error handling for OpenAI API dependency
-  - T017 (market signal scraping) and T019 (contact enrichment) call OpenAI API but lack graceful error handling in the UI. If the API key is missing or the API returns errors, the user should see a clear message rather than an unhandled exception. Add: (1) check for OPENAI_API_KEY env var presence, show setup instructions if missing, (2) try/catch around API calls with user-facing error toasts, (3) loading states during API calls. Follow existing shadcn/ui toast patterns.
-
-- [x] **T038** — Implement production secret management for CRON endpoints
-  - refs: D024
-  - T028 built the stock observation scheduler with a CRON_SECRET check. Currently the secret may be hardcoded or use a placeholder. Per D024, refactor all API route handlers that check secrets to read from process.env.CRON_SECRET. Add the secret to .env.example with a placeholder. Ensure the cron endpoint returns 401 with a clear message when the secret is missing or wrong. Document the required env vars in README or .env.example.
-
----
-
-## Phase 9 — Feature Completion
-
-- [x] **T039** — Build feedback loop execution engine
-  - deps: T021
-  - T021 built feedback loop visualization and CRUD but left the actual execution engine as a stub. Build the engine that: (1) triggers feedback loops on schedule or event, (2) collects stock observations from configured sources, (3) evaluates loop conditions/thresholds, (4) fires configured actions when thresholds are met. Integrate with the existing feedback_loop_templates and stocks_and_flows tables. Add tests for the execution logic.
-
-- [x] **T040** — Wire dispatch process orchestration engine
-  - deps: T014
-  - T014 built process template CRUD and visualization but the actual dispatch/orchestration is a stub. Wire up the process engine to: (1) instantiate a process from a template, (2) execute steps in sequence respecting dependencies, (3) track step status (pending/running/completed/failed), (4) handle step failures with retry or skip logic, (5) update process status on completion. Connect to the processes table and update UI to show live process execution state.
-
-- [x] **T041** — Add dynamic pricing cron trigger
-  - deps: T015
-  - T015 built the pricing experiment UI and analysis but pricing updates require manual triggering. Add a cron-triggered API route that: (1) finds active pricing experiments, (2) checks if enough data has been collected for statistical significance, (3) auto-advances experiments that reach significance, (4) optionally applies winning price to the business entity. Follow the cron pattern from T028 (CRON_SECRET auth). Per D024, use env-based secrets.
-
-- [x] **T042** — Add graph explorer pagination and lazy loading
-  - deps: T022
-  - T022 built the graph explorer but loads all entities and edges at once. For large datasets this will be slow. Add: (1) pagination or virtual scrolling for the entity/edge lists, (2) lazy loading of graph data — load visible nodes first, fetch connected nodes on expand, (3) search/filter to narrow the graph view, (4) performance optimization for the D3/force-graph rendering with many nodes. Test with 100+ entities to verify performance.
+- [ ] **T069** — Wire cross-links between tasks and decisions
+  - deps: T063, T065
+  - In task-detail-client.tsx: decision reference short_ids should be clickable links navigating to /decisions/[id]. In decision-detail-client.tsx: constrained task short_ids should be clickable links navigating to /tasks/[id]. Verify bidirectional navigation works: click a decision ref from task detail, then click a constrained task from that decision detail, should return to the original task. Use Next.js Link component for client-side navigation.
 
 ---
