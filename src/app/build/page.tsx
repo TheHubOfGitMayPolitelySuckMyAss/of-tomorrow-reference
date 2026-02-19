@@ -1,11 +1,11 @@
-import { listBuildRuns } from "./actions";
+import { fetchBuildHistory } from "./actions";
 import { BuildClient } from "./build-client";
 
 export default async function BuildPage() {
-  let runs;
+  let logs;
 
   try {
-    runs = await listBuildRuns();
+    logs = await fetchBuildHistory();
   } catch {
     return (
       <div className="space-y-4">
@@ -16,12 +16,11 @@ export default async function BuildPage() {
           </p>
         </div>
         <p className="text-sm text-destructive">
-          Unable to load build data. Check your Supabase configuration in
-          Settings.
+          Unable to load build history. Check your configuration in Settings.
         </p>
       </div>
     );
   }
 
-  return <BuildClient initialRuns={runs} />;
+  return <BuildClient initialLogs={logs} />;
 }
