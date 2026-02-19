@@ -327,7 +327,7 @@
 - [x] **T061** — Extract shared UI components
   - Extract duplicated StatusBadge, formatDateTime, formatRelativeTime from dashboard-client.tsx, entities-client.tsx, logs-client.tsx into shared files: src/components/status-badge.tsx and src/lib/format-utils.ts. Update all existing files to import from the shared location. Verify no duplicate definitions remain. Run npm run build and npm test to confirm.
 
-- [ ] **T062** — Create tasks list page
+- [x] **T062** — Create tasks list page
   - deps: T061
   - Create /tasks route with 3 files: src/app/tasks/page.tsx (server component), src/app/tasks/actions.ts (server actions), src/app/tasks/tasks-client.tsx (client component). Actions: fetchTasks() queries project_entities where template_id=tmpl_task, batch-fetches etmpl_depends_on edges, resolves deps into {short_id, name, status}[]. Extract priority, phase, phase_name from entity.attributes. Client: table with columns ID, Title, Status, Priority, Phase, Deps (as badges), Updated. Add status and phase filter dropdowns. Real-time Supabase subscription on entities table. Click row navigates to /tasks/[id]. Follow pattern from src/app/logs/actions.ts which already uses TASK_TEMPLATE_ID. Use shared StatusBadge from T061.
 
