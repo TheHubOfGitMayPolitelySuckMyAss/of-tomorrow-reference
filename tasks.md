@@ -331,7 +331,7 @@
   - deps: T061
   - Create /tasks route with 3 files: src/app/tasks/page.tsx (server component), src/app/tasks/actions.ts (server actions), src/app/tasks/tasks-client.tsx (client component). Actions: fetchTasks() queries project_entities where template_id=tmpl_task, batch-fetches etmpl_depends_on edges, resolves deps into {short_id, name, status}[]. Extract priority, phase, phase_name from entity.attributes. Client: table with columns ID, Title, Status, Priority, Phase, Deps (as badges), Updated. Add status and phase filter dropdowns. Real-time Supabase subscription on entities table. Click row navigates to /tasks/[id]. Follow pattern from src/app/logs/actions.ts which already uses TASK_TEMPLATE_ID. Use shared StatusBadge from T061.
 
-- [ ] **T063** — Create task detail page
+- [x] **T063** — Create task detail page
   - deps: T062
   - Create /tasks/[id] route with 3 files: src/app/tasks/[id]/page.tsx, src/app/tasks/[id]/actions.ts, src/app/tasks/[id]/task-detail-client.tsx. Server actions: fetchTaskDetail(id) gets entity + edges, resolves etmpl_depends_on edges into dep task entities, resolves etmpl_constrains edges into decision entities (source=decision, target=task per pull.ts:201-212), fetches build logs from /api/logs endpoint. Display: header with short_id + name + status badge, instructions card (from attributes.instructions), dependencies card (linked to /tasks/[depId]), decision references card (linked to /decisions/[decId]), build log history showing attempts with approach/result, notes section. Real-time subscription. Use shared components from T061.
 
