@@ -396,7 +396,7 @@
   - deps: T073
   - Add two columns to the decisions list table: Status (with colored badge) and Tasks (count of constrained tasks, clickable to filter). Add two buttons in the upper-right area: Add Decision opens a modal form with fields for statement, rationale, success_criteria, status. Bulk Add opens a modal with a textarea accepting the decisions.md markdown format (### short_id — statement, **Rationale:** text). On textarea change, parse the markdown, display a validation preview showing parsed decisions with any errors highlighted. Require confirm button click to save. On save, create decision entities in database with contains edges from project.
 
-- [ ] **T077** — Build page: replace unused build runs with task-level build history
+- [x] **T077** — Build page: replace unused build runs with task-level build history
   - refs: D041
   - deps: T071, T072
   - Remove the unused BuildRun concept from the Build page — delete createBuildRun, updateBuildRun, listBuildRuns from build actions and remove the Build History sidebar that shows No build runs yet. Replace with a build history panel showing task-level build history from .build-history/ directory, sourced from the old Logs page content. Show all tasks with build history sorted by most recent timestamp. Each entry: task short_id + title, attempt count, last result badge (Success/Failed), timestamp. Expandable to show full attempt logs with approach, what was done, and result. Add status filter dropdown (matching the old Logs page filter). The Build page becomes the single location for both running builds and viewing build history.
