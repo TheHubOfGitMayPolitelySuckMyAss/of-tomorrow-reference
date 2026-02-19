@@ -5,6 +5,7 @@ import "./globals.css";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Separator } from "@/components/ui/separator";
+import { getConfig } from "@/lib/config";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,7 +18,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Of Tomorrow Platform",
+  title: "App Builder — Of Tomorrow",
   description: "Systems framework for building evidence-based businesses",
 };
 
@@ -26,13 +27,23 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  let projectName = "App Builder";
+  let companyName = "Of Tomorrow";
+  try {
+    const config = getConfig();
+    projectName = config.project_name;
+    companyName = config.company_name;
+  } catch {
+    // Fall back to defaults if config is unavailable
+  }
+
   return (
     <html lang="en" className="dark">
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <SidebarProvider>
-          <AppSidebar />
+          <AppSidebar projectName={projectName} companyName={companyName} />
           <SidebarInset>
             <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
               <SidebarTrigger className="-ml-1" />
