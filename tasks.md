@@ -401,7 +401,7 @@
   - deps: T071, T072
   - Remove the unused BuildRun concept from the Build page — delete createBuildRun, updateBuildRun, listBuildRuns from build actions and remove the Build History sidebar that shows No build runs yet. Replace with a build history panel showing task-level build history from .build-history/ directory, sourced from the old Logs page content. Show all tasks with build history sorted by most recent timestamp. Each entry: task short_id + title, attempt count, last result badge (Success/Failed), timestamp. Expandable to show full attempt logs with approach, what was done, and result. Add status filter dropdown (matching the old Logs page filter). The Build page becomes the single location for both running builds and viewing build history.
 
-- [ ] **T078** — Create Tests page
+- [x] **T078** — Create Tests page
   - refs: D044
   - deps: T068, T072
   - Create /tests route with page.tsx, actions.ts, tests-client.tsx. Add Tests nav item to sidebar (after Build, before Settings). Server action calls /api/test-health endpoint. Client displays: summary bar (total, passed, failed, duration), test results grouped by file with collapsible sections, each test showing name, pass/fail icon, duration in ms. Add Re-run Tests button that re-calls the API (bypassing the 5-minute cache — add a cache-bust param or force-refresh option to the API). Show loading state while tests run (can take up to 120s). Color-code: green header for all-pass files, red for files with failures.
