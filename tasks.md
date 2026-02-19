@@ -335,7 +335,7 @@
   - deps: T062
   - Create /tasks/[id] route with 3 files: src/app/tasks/[id]/page.tsx, src/app/tasks/[id]/actions.ts, src/app/tasks/[id]/task-detail-client.tsx. Server actions: fetchTaskDetail(id) gets entity + edges, resolves etmpl_depends_on edges into dep task entities, resolves etmpl_constrains edges into decision entities (source=decision, target=task per pull.ts:201-212), fetches build logs from /api/logs endpoint. Display: header with short_id + name + status badge, instructions card (from attributes.instructions), dependencies card (linked to /tasks/[depId]), decision references card (linked to /decisions/[decId]), build log history showing attempts with approach/result, notes section. Real-time subscription. Use shared components from T061.
 
-- [ ] **T064** — Create decisions list page
+- [x] **T064** — Create decisions list page
   - deps: T061
   - Create /decisions route with 3 files: src/app/decisions/page.tsx, src/app/decisions/actions.ts, src/app/decisions/decisions-client.tsx. Actions: fetchDecisions() queries project_entities where template_id=tmpl_decision, extracts statement and rationale from entity.attributes. Client: table with columns ID, Statement (from attributes.statement or entity.name), Status, Feedback count. Status filter dropdown (active, challenged, revised, killed, ab_testing). Real-time Supabase subscription. Click row navigates to /decisions/[id]. Use shared StatusBadge from T061.
 
