@@ -348,7 +348,7 @@
   - deps: T062, T064
   - Modify src/components/app-sidebar.tsx to have two nav groups: Project (Dashboard, Tasks, Decisions, Build, Logs) and Tools (Graph, Chat, Settings). Remove all other nav items. Then DELETE all generic pages that no longer have nav entries: src/app/entities/ (entire directory), src/app/processes/ (entire directory), src/app/process-templates/ (entire directory), src/app/entity-templates/ (entire directory), src/app/stocks/ (entire directory), src/app/feedback-loops/ (entire directory). Remove any imports or references to deleted pages from other files. Run npm run build to verify no broken imports. Per D038: no dead code, if it is not in the nav, delete it.
 
-- [ ] **T067** — Redesign dashboard for task-focused workflow
+- [x] **T067** — Redesign dashboard for task-focused workflow
   - deps: T062, T064
   - Modify src/app/dashboard/actions.ts and src/app/dashboard/dashboard-client.tsx. New dashboard layout: (1) Summary cards row - Total Tasks, In Progress, Failed, Completed, Completion percentage, Test Health indicator. (2) Two-column section - left: Recent Activity showing last 8 task log entries with result badge, task short_id, approach text, cost; right: Decisions Needing Attention showing challenged or ab_testing decisions. (3) Quick Actions row - Start Build, View Tasks, View Decisions, View Logs buttons. Remove all generic content: entity counts by template, stocks overview, active processes table, experiments status. Fetch task data by filtering entities with template_id=tmpl_task. Reference old app-builder dashboard at ../app-builder/src/components/dashboard.tsx for layout patterns.
 
