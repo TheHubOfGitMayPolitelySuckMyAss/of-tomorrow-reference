@@ -5,24 +5,25 @@ import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import { DetailModal } from "@/components/detail-modal";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   ListChecks,
   Loader2,
-  Play,
   ScrollText,
-  Lightbulb,
   CheckCircle2,
   AlertTriangle,
   XCircle,
   Activity,
   Percent,
   HeartPulse,
+  Cloud,
+  CloudOff,
+  RefreshCw,
 } from "lucide-react";
 import type { DashboardData, LogEntry } from "./actions";
-import { fetchDashboardData } from "./actions";
+import { fetchDashboardData, triggerSync } from "./actions";
 import { StatusBadge } from "@/components/status-badge";
+import { formatRelativeTime } from "@/lib/format-utils";
 
 function ResultBadge({ status }: { status: LogEntry["resultStatus"] }) {
   switch (status) {
@@ -35,6 +36,44 @@ function ResultBadge({ status }: { status: LogEntry["resultStatus"] }) {
     default:
       return <Badge variant="outline">unknown</Badge>;
   }
+}
+
+function SyncIndicator({
+  lastSyncTime,
+  onSync,
+  syncing,
+}: {
+  lastSyncTime: number | null;
+  onSync: () => void;
+  syncing: boolean;
+}) {
+  const isStale = lastSyncTime
+    ? Date.now() - lastSyncTime > 5 * 60 * 1000 // stale after 5 minutes
+    : true;
+
+  return (
+    <button
+      onClick={onSync}
+      disabled={syncing}
+      className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors hover:bg-muted/50 disabled:opacity-50"
+      title={lastSyncTime ? `Last synced ${new Date(lastSyncTime).toLocaleTimeString()}` : "Not synced yet"}
+    >
+      {syncing ? (
+        <RefreshCw className="size-4 animate-spin text-muted-foreground" />
+      ) : isStale ? (
+        <CloudOff className="size-4 text-destructive" />
+      ) : (
+        <Cloud className="size-4 text-green-500" />
+      )}
+      <span className="text-muted-foreground">
+        {syncing
+          ? "Syncing..."
+          : lastSyncTime
+            ? formatRelativeTime(lastSyncTime)
+            : "Not synced"}
+      </span>
+    </button>
+  );
 }
 
 export function DashboardClient({
@@ -54,6 +93,10 @@ export function DashboardClient({
   const [testHealth, setTestHealth] = useState<{ total: number; passed: number; failed: number } | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // Sync state
+  const [lastSyncTime, setLastSyncTime] = useState<number | null>(Date.now());
+  const [syncing, setSyncing] = useState(false);
+
   // Decision modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [modalDecisionId, setModalDecisionId] = useState<string>("");
@@ -69,6 +112,19 @@ export function DashboardClient({
     });
   }, []);
 
+  const handleSync = useCallback(async () => {
+    setSyncing(true);
+    try {
+      await triggerSync();
+      setLastSyncTime(Date.now());
+      refreshData();
+    } catch {
+      // sync failed — leave stale indicator
+    } finally {
+      setSyncing(false);
+    }
+  }, [refreshData]);
+
   // Fetch recent logs from API
   useEffect(() => {
     async function fetchLogs() {
@@ -77,7 +133,6 @@ export function DashboardClient({
         const json = await res.json();
         const allLogs = json.logs ?? [];
 
-        // Flatten to individual log entries (most recent attempt per task), then take last 8
         const entries: LogEntry[] = [];
         for (const log of allLogs) {
           if (log.attempts && log.attempts.length > 0) {
@@ -93,7 +148,6 @@ export function DashboardClient({
           }
         }
 
-        // Sort by T-number descending (most recent first)
         entries.sort((a, b) => {
           const aNum = parseInt(a.shortId.replace("T", ""), 10);
           const bNum = parseInt(b.shortId.replace("T", ""), 10);
@@ -120,7 +174,7 @@ export function DashboardClient({
           setTestHealth({ total: json.total, passed: json.passed, failed: json.failed });
         }
       } catch {
-        // not available yet — T068 will create this endpoint
+        // not available
       }
     }
     fetchTestHealth();
@@ -155,55 +209,70 @@ export function DashboardClient({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold">Dashboard</h1>
-        <p className="mt-1 text-muted-foreground">
-          Task progress and build activity overview.
-        </p>
+      {/* Header with sync indicator */}
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <p className="mt-1 text-muted-foreground">
+            Task progress and build activity overview.
+          </p>
+        </div>
+        <SyncIndicator
+          lastSyncTime={lastSyncTime}
+          onSync={handleSync}
+          syncing={syncing}
+        />
       </div>
 
-      {/* Summary cards */}
+      {/* Summary cards — single row on desktop, all clickable */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <ListChecks className="size-4" />
-              Total Tasks
-            </CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{taskCounts.total}</CardTitle>
-          </CardHeader>
-        </Card>
+        <Link href="/tasks" className="block">
+          <Card className="transition-colors hover:bg-muted/50 cursor-pointer h-full">
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-2">
+                <ListChecks className="size-4" />
+                Total Tasks
+              </CardDescription>
+              <CardTitle className="text-3xl tabular-nums">{taskCounts.total}</CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <Activity className="size-4" />
-              In Progress
-            </CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{taskCounts.in_progress}</CardTitle>
-          </CardHeader>
-        </Card>
+        <Link href="/tasks?status=in_progress" className="block">
+          <Card className="transition-colors hover:bg-muted/50 cursor-pointer h-full">
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-2">
+                <Activity className="size-4" />
+                In Progress
+              </CardDescription>
+              <CardTitle className="text-3xl tabular-nums">{taskCounts.in_progress}</CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <XCircle className="size-4" />
-              Failed
-            </CardDescription>
-            <CardTitle className="text-3xl tabular-nums text-destructive">{taskCounts.failed}</CardTitle>
-          </CardHeader>
-        </Card>
+        <Link href="/tasks?status=failed" className="block">
+          <Card className="transition-colors hover:bg-muted/50 cursor-pointer h-full">
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-2">
+                <XCircle className="size-4" />
+                Failed
+              </CardDescription>
+              <CardTitle className="text-3xl tabular-nums text-destructive">{taskCounts.failed}</CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <CheckCircle2 className="size-4" />
-              Completed
-            </CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{taskCounts.completed}</CardTitle>
-          </CardHeader>
-        </Card>
+        <Link href="/tasks?status=completed" className="block">
+          <Card className="transition-colors hover:bg-muted/50 cursor-pointer h-full">
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-2">
+                <CheckCircle2 className="size-4" />
+                Completed
+              </CardDescription>
+              <CardTitle className="text-3xl tabular-nums">{taskCounts.completed}</CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
 
         <Card>
           <CardHeader className="pb-2">
@@ -215,22 +284,24 @@ export function DashboardClient({
           </CardHeader>
         </Card>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <HeartPulse className="size-4" />
-              Test Health
-            </CardDescription>
-            <CardTitle className="text-3xl tabular-nums">
-              {testHealth
-                ? testHealth.failed > 0
-                  ? <span className="text-destructive">{testHealth.passed}/{testHealth.total}</span>
-                  : <span className="text-green-500">{testHealth.passed}/{testHealth.total}</span>
-                : <span className="text-muted-foreground text-lg">—</span>
-              }
-            </CardTitle>
-          </CardHeader>
-        </Card>
+        <Link href="/tests" className="block">
+          <Card className="transition-colors hover:bg-muted/50 cursor-pointer h-full">
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-2">
+                <HeartPulse className="size-4" />
+                Test Health
+              </CardDescription>
+              <CardTitle className="text-3xl tabular-nums">
+                {testHealth
+                  ? testHealth.failed > 0
+                    ? <span className="text-destructive">{testHealth.passed}/{testHealth.total}</span>
+                    : <span className="text-green-500">{testHealth.passed}/{testHealth.total}</span>
+                  : <span className="text-muted-foreground text-lg">&mdash;</span>
+                }
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
       </div>
 
       {/* Two-column: Recent Activity + Decisions Needing Attention */}
@@ -280,7 +351,7 @@ export function DashboardClient({
               <AlertTriangle className="size-4" />
               Decisions Needing Attention
             </CardTitle>
-            <CardDescription>Challenged or A/B testing decisions</CardDescription>
+            <CardDescription>Challenged, A/B testing, or unlinked decisions</CardDescription>
           </CardHeader>
           <CardContent>
             {data.decisionsNeedingAttention.length === 0 ? (
@@ -307,41 +378,6 @@ export function DashboardClient({
           </CardContent>
         </Card>
       </div>
-
-      {/* Quick Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Quick Actions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-3">
-            <Button asChild>
-              <Link href="/build">
-                <Play className="size-4 mr-2" />
-                Start Build
-              </Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/tasks">
-                <ListChecks className="size-4 mr-2" />
-                View Tasks
-              </Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/decisions">
-                <Lightbulb className="size-4 mr-2" />
-                View Decisions
-              </Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/build">
-                <Play className="size-4 mr-2" />
-                View Build
-              </Link>
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* Loading indicator */}
       {isPending && (

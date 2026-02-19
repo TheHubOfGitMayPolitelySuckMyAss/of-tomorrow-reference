@@ -1,7 +1,14 @@
 import { fetchTasks, fetchPhases, getSupabaseConfig } from "./actions";
 import { TasksClient } from "./tasks-client";
 
-export default async function TasksPage() {
+export default async function TasksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
+  const params = await searchParams;
+  const statusFilter = params.status ?? undefined;
+
   let tasks;
   let totalCount;
   let phases;
@@ -9,7 +16,7 @@ export default async function TasksPage() {
 
   try {
     [{ tasks, totalCount }, phases, supabaseConfig] = await Promise.all([
-      fetchTasks({ limit: 50, offset: 0 }),
+      fetchTasks({ status: statusFilter, limit: 50, offset: 0 }),
       fetchPhases(),
       getSupabaseConfig(),
     ]);
@@ -34,6 +41,7 @@ export default async function TasksPage() {
       initialTasks={tasks}
       initialTotalCount={totalCount}
       initialPhases={phases}
+      initialStatusFilter={statusFilter}
       supabaseUrl={supabaseConfig.url}
       supabaseKey={supabaseConfig.publishableKey}
       companyId={supabaseConfig.companyId}

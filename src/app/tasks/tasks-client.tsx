@@ -63,6 +63,7 @@ export function TasksClient({
   initialTasks,
   initialTotalCount,
   initialPhases,
+  initialStatusFilter,
   supabaseUrl,
   supabaseKey,
   companyId,
@@ -70,6 +71,7 @@ export function TasksClient({
   initialTasks: TaskWithDeps[];
   initialTotalCount: number;
   initialPhases: { phase: string; phase_name: string }[];
+  initialStatusFilter?: string;
   supabaseUrl: string;
   supabaseKey: string;
   companyId: string;
@@ -78,7 +80,7 @@ export function TasksClient({
   const [totalCount, setTotalCount] = useState(initialTotalCount);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatusFilter ?? "all");
   const [phaseFilter, setPhaseFilter] = useState<string>("all");
 
   // Modal state

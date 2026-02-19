@@ -2,12 +2,14 @@
 
 import { getConfig } from "@/lib/config";
 import { getSupabaseClient, projectId } from "@/lib/supabase";
+import { pullSync } from "@/sync/pull";
 import type { Tables } from "@/lib/database.types";
 
 export type Entity = Tables<"entities">;
 
 const TASK_TEMPLATE_ID = "tmpl_task";
 const DECISION_TEMPLATE_ID = "tmpl_decision";
+const CONSTRAINS_TEMPLATE_ID = "etmpl_constrains";
 
 export interface TaskStatusCounts {
   total: number;
@@ -71,8 +73,9 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     completed: (statusMap["completed"] ?? 0) + (statusMap["done"] ?? 0),
   };
 
-  // Decisions needing attention: challenged or ab_testing
-  const { data: attentionDecisions } = await client
+  // Decisions needing attention:
+  // 1) challenged or ab_testing status
+  const { data: statusDecisions } = await client
     .from("project_entities")
     .select("id, short_id, name, attributes, status")
     .eq("project_id", pid)
@@ -81,24 +84,69 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     .order("updated_at", { ascending: false })
     .limit(10);
 
-  const decisionsNeedingAttention: DecisionAttention[] = (attentionDecisions ?? [])
-    .filter((d): d is typeof d & { id: string; name: string } => d.id != null && d.name != null)
-    .map((d) => {
-      const attrs = d.attributes as Record<string, unknown> | null;
-      return {
-        id: d.id,
-        shortId: d.short_id ?? "",
-        name: d.name,
-        statement: (attrs?.statement as string) ?? null,
-        status: d.status ?? "",
-      };
+  // 2) active decisions with zero constrained tasks, older than 24 hours
+  const twentyFourHoursAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const { data: activeDecisions } = await client
+    .from("project_entities")
+    .select("id, short_id, name, attributes, status, created_at")
+    .eq("project_id", pid)
+    .eq("template_id", DECISION_TEMPLATE_ID)
+    .eq("status", "active")
+    .lt("created_at", twentyFourHoursAgo)
+    .order("updated_at", { ascending: false })
+    .limit(50);
+
+  // Find which active decisions have constrains edges (decision is source)
+  const activeDecisionIds = (activeDecisions ?? [])
+    .filter((d): d is typeof d & { id: string } => d.id != null)
+    .map((d) => d.id);
+
+  let linkedDecisionIds = new Set<string>();
+  if (activeDecisionIds.length > 0) {
+    const { data: constrainsEdges } = await client
+      .from("project_edges")
+      .select("source_id")
+      .eq("project_id", pid)
+      .eq("template_id", CONSTRAINS_TEMPLATE_ID)
+      .in("source_id", activeDecisionIds);
+
+    linkedDecisionIds = new Set(
+      (constrainsEdges ?? [])
+        .map((e) => e.source_id)
+        .filter((id): id is string => id != null)
+    );
+  }
+
+  const unlinkedDecisions = (activeDecisions ?? [])
+    .filter((d) => d.id != null && !linkedDecisionIds.has(d.id));
+
+  // Combine and deduplicate
+  const allAttention = [...(statusDecisions ?? []), ...unlinkedDecisions];
+  const seen = new Set<string>();
+  const decisionsNeedingAttention: DecisionAttention[] = [];
+
+  for (const d of allAttention) {
+    if (!d.id || !d.name || seen.has(d.id)) continue;
+    seen.add(d.id);
+    const attrs = d.attributes as Record<string, unknown> | null;
+    decisionsNeedingAttention.push({
+      id: d.id,
+      shortId: d.short_id ?? "",
+      name: d.name,
+      statement: (attrs?.statement as string) ?? null,
+      status: d.status ?? "",
     });
+  }
 
   return {
     taskCounts,
     recentLogs: [], // Populated client-side from /api/logs
     decisionsNeedingAttention,
   };
+}
+
+export async function triggerSync(): Promise<void> {
+  await pullSync();
 }
 
 export async function getSupabaseConfig(): Promise<{
