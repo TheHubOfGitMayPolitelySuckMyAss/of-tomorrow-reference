@@ -352,7 +352,7 @@
   - deps: T062, T064
   - Modify src/app/dashboard/actions.ts and src/app/dashboard/dashboard-client.tsx. New dashboard layout: (1) Summary cards row - Total Tasks, In Progress, Failed, Completed, Completion percentage, Test Health indicator. (2) Two-column section - left: Recent Activity showing last 8 task log entries with result badge, task short_id, approach text, cost; right: Decisions Needing Attention showing challenged or ab_testing decisions. (3) Quick Actions row - Start Build, View Tasks, View Decisions, View Logs buttons. Remove all generic content: entity counts by template, stocks overview, active processes table, experiments status. Fetch task data by filtering entities with template_id=tmpl_task. Reference old app-builder dashboard at ../app-builder/src/components/dashboard.tsx for layout patterns.
 
-- [ ] **T068** — Add test health API endpoint
+- [x] **T068** — Add test health API endpoint
   - Create src/app/api/test-health/route.ts. This API route runs npx vitest run --reporter=json in the parent project directory (resolve via config projectRoot or ../), parses the JSON output, and returns {total, passed, failed, duration}. Handle errors gracefully (vitest not installed, no tests found, test runner crash). The dashboard summary card will call this endpoint to show test health. Reference implementation at ../app-builder/src/app/(dashboard)/api/test-health/route.ts.
 
 - [ ] **T069** — Wire cross-links between tasks and decisions
