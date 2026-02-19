@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -22,6 +21,7 @@ import {
 import { Loader2 } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { formatRelativeTime } from "@/lib/format-utils";
+import { DetailModal } from "@/components/detail-modal";
 import { fetchDecisions, type DecisionRow } from "./actions";
 
 const PAGE_SIZE = 50;
@@ -39,12 +39,15 @@ export function DecisionsClient({
   supabaseKey: string;
   companyId: string;
 }) {
-  const router = useRouter();
   const [decisions, setDecisions] = useState(initialDecisions);
   const [totalCount, setTotalCount] = useState(initialTotalCount);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+
+  // Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalDecisionId, setModalDecisionId] = useState<string>("");
 
   const loadDecisions = useCallback(async () => {
     setLoading(true);
@@ -178,7 +181,7 @@ export function DecisionsClient({
                   <TableRow
                     key={d.id}
                     className="cursor-pointer"
-                    onClick={() => router.push(`/decisions/${d.id}`)}
+                    onClick={() => { setModalDecisionId(d.id); setModalOpen(true); }}
                   >
                     <TableCell className="font-mono text-xs text-muted-foreground">
                       {d.short_id}
@@ -229,6 +232,19 @@ export function DecisionsClient({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Detail Modal */}
+      {modalDecisionId && (
+        <DetailModal
+          open={modalOpen}
+          onOpenChange={setModalOpen}
+          initialType="decision"
+          initialId={modalDecisionId}
+          supabaseUrl={supabaseUrl}
+          supabaseKey={supabaseKey}
+          companyId={companyId}
+        />
       )}
     </div>
   );

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,6 +22,7 @@ import {
 import { Loader2 } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { formatRelativeTime } from "@/lib/format-utils";
+import { DetailModal } from "@/components/detail-modal";
 import { fetchTasks, type TaskWithDeps } from "./actions";
 
 const PAGE_SIZE = 50;
@@ -74,13 +74,16 @@ export function TasksClient({
   supabaseKey: string;
   companyId: string;
 }) {
-  const router = useRouter();
   const [tasks, setTasks] = useState(initialTasks);
   const [totalCount, setTotalCount] = useState(initialTotalCount);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [phaseFilter, setPhaseFilter] = useState<string>("all");
+
+  // Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalTaskId, setModalTaskId] = useState<string>("");
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
@@ -237,7 +240,7 @@ export function TasksClient({
                   <TableRow
                     key={t.id}
                     className="cursor-pointer"
-                    onClick={() => router.push(`/tasks/${t.id}`)}
+                    onClick={() => { setModalTaskId(t.id); setModalOpen(true); }}
                   >
                     <TableCell className="font-mono text-xs text-muted-foreground">
                       {t.short_id}
@@ -294,6 +297,19 @@ export function TasksClient({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Detail Modal */}
+      {modalTaskId && (
+        <DetailModal
+          open={modalOpen}
+          onOpenChange={setModalOpen}
+          initialType="task"
+          initialId={modalTaskId}
+          supabaseUrl={supabaseUrl}
+          supabaseKey={supabaseKey}
+          companyId={companyId}
+        />
       )}
     </div>
   );

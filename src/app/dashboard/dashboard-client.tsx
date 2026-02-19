@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
+import { DetailModal } from "@/components/detail-modal";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +53,10 @@ export function DashboardClient({
   const [logsLoading, setLogsLoading] = useState(true);
   const [testHealth, setTestHealth] = useState<{ total: number; passed: number; failed: number } | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // Decision modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalDecisionId, setModalDecisionId] = useState<string>("");
 
   const refreshData = useCallback(() => {
     startTransition(async () => {
@@ -283,10 +288,10 @@ export function DashboardClient({
             ) : (
               <div className="space-y-2">
                 {data.decisionsNeedingAttention.map((d) => (
-                  <Link
+                  <button
                     key={d.id}
-                    href={`/decisions/${d.id}`}
-                    className="flex items-start gap-3 rounded px-2 py-1.5 -mx-2 text-sm hover:bg-muted/50 transition-colors"
+                    onClick={() => { setModalDecisionId(d.id); setModalOpen(true); }}
+                    className="flex w-full items-start gap-3 rounded px-2 py-1.5 -mx-2 text-sm text-left hover:bg-muted/50 transition-colors"
                   >
                     <StatusBadge status={d.status} />
                     <span className="font-mono text-xs text-muted-foreground shrink-0 mt-0.5">
@@ -295,7 +300,7 @@ export function DashboardClient({
                     <span className="truncate flex-1 mt-0.5">
                       {d.statement || d.name}
                     </span>
-                  </Link>
+                  </button>
                 ))}
               </div>
             )}
@@ -344,6 +349,19 @@ export function DashboardClient({
           <Loader2 className="size-4 animate-spin text-muted-foreground" />
           <span className="ml-2 text-sm text-muted-foreground">Refreshing...</span>
         </div>
+      )}
+
+      {/* Decision Detail Modal */}
+      {modalDecisionId && (
+        <DetailModal
+          open={modalOpen}
+          onOpenChange={setModalOpen}
+          initialType="decision"
+          initialId={modalDecisionId}
+          supabaseUrl={supabaseUrl}
+          supabaseKey={supabaseKey}
+          companyId={companyId}
+        />
       )}
     </div>
   );
