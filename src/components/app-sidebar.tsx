@@ -18,7 +18,6 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -26,52 +25,24 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 
-const projectItems = [
+const navItems = [
   { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { title: "Tasks", href: "/tasks", icon: ListChecks },
   { title: "Decisions", href: "/decisions", icon: Lightbulb },
   { title: "Build", href: "/build", icon: Play },
   { title: "Logs", href: "/logs", icon: ScrollText },
-]
-
-const toolItems = [
   { title: "Graph", href: "/graph", icon: Network },
   { title: "Chat", href: "/chat", icon: MessageSquare },
   { title: "Settings", href: "/settings", icon: Settings },
 ]
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  projectName?: string
+  companyName?: string
+}
+
+export function AppSidebar({ projectName = "App Builder", companyName = "Of Tomorrow" }: AppSidebarProps) {
   const pathname = usePathname()
-
-  const renderNavGroup = (label: string, items: typeof projectItems) => (
-    <SidebarGroup>
-      <SidebarGroupLabel>{label}</SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu>
-          {items.map((item) => {
-            const isActive =
-              pathname === item.href ||
-              pathname.startsWith(item.href + "/")
-
-            return (
-              <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={isActive}
-                  tooltip={item.title}
-                >
-                  <Link href={item.href}>
-                    <item.icon />
-                    <span>{item.title}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            )
-          })}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
-  )
 
   return (
     <Sidebar collapsible="icon">
@@ -81,11 +52,11 @@ export function AppSidebar() {
             <SidebarMenuButton size="lg" asChild>
               <Link href="/dashboard">
                 <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-                  <span className="text-sm font-bold">OT</span>
+                  <span className="text-sm font-bold">AB</span>
                 </div>
                 <div className="flex flex-col gap-0.5 leading-none">
-                  <span className="font-semibold">Of Tomorrow</span>
-                  <span className="text-xs text-muted-foreground">Platform</span>
+                  <span className="font-semibold">{projectName}</span>
+                  <span className="text-xs text-muted-foreground">{companyName}</span>
                 </div>
               </Link>
             </SidebarMenuButton>
@@ -93,8 +64,32 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {renderNavGroup("Project", projectItems)}
-        {renderNavGroup("Tools", toolItems)}
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {navItems.map((item) => {
+                const isActive =
+                  pathname === item.href ||
+                  pathname.startsWith(item.href + "/")
+
+                return (
+                  <SidebarMenuItem key={item.href}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isActive}
+                      tooltip={item.title}
+                    >
+                      <Link href={item.href}>
+                        <item.icon />
+                        <span>{item.title}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
       </SidebarContent>
       <SidebarRail />
     </Sidebar>
