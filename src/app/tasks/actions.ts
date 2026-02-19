@@ -10,6 +10,7 @@ import {
   type Entity,
 } from "@/lib/supabase";
 import { buildHistoryDir } from "@/lib/paths";
+import type { ParsedTask } from "./parse-tasks";
 
 const TASK_TEMPLATE_ID = "tmpl_task";
 const DEPENDS_ON_TEMPLATE_ID = "etmpl_depends_on";
@@ -98,7 +99,7 @@ export async function fetchTasks(
   if (options.status) query = query.eq("status", options.status);
   if (options.phase) query = query.filter("attributes->>phase", "eq", options.phase);
 
-  query = query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+  query = query.order("short_id", { ascending: true }).range(offset, offset + limit - 1);
 
   const { data, error } = await query;
   if (error) throw new Error(`fetchTasks failed: ${error.message}`);
@@ -421,6 +422,290 @@ export async function fetchTaskDetail(
     phase_name: (attrs?.phase_name as string) ?? null,
     instructions: (attrs?.instructions as string) ?? null,
   };
+}
+
+// --- Creation types ---
+
+export interface TaskCreateInput {
+  title: string;
+  instructions: string;
+  phase?: string;
+  phase_name?: string;
+  priority?: string;
+  depShortIds: string[];
+  refShortIds: string[];
+}
+
+export interface SelectOption {
+  id: string;
+  short_id: string;
+  name: string;
+}
+
+export type { ParsedTask } from "./parse-tasks";
+
+// --- Creation actions ---
+
+const CONTAINS_TEMPLATE_ID = "etmpl_contains";
+const DECISION_TEMPLATE_ID = "tmpl_decision";
+
+/** Get the next available T-number short_id. */
+async function getNextShortId(): Promise<string> {
+  const client = getSupabaseClient();
+  const config = getConfig();
+
+  const { data } = await client
+    .from("project_entities")
+    .select("short_id")
+    .eq("project_id", config.project_id)
+    .eq("template_id", TASK_TEMPLATE_ID)
+    .order("short_id", { ascending: false })
+    .limit(1);
+
+  if (!data || data.length === 0) return "T001";
+
+  const lastId = (data[0] as unknown as { short_id: string | null }).short_id ?? "T000";
+  const num = parseInt(lastId.slice(1), 10) + 1;
+  return `T${String(num).padStart(3, "0")}`;
+}
+
+/** Fetch lightweight task list for dependency multi-select. */
+export async function fetchTasksForSelect(): Promise<SelectOption[]> {
+  const client = getSupabaseClient();
+  const pid = projectId();
+
+  const rows = await paginatedQuery(() =>
+    client
+      .from("project_entities")
+      .select("id, short_id, name")
+      .eq("project_id", pid)
+      .eq("template_id", TASK_TEMPLATE_ID)
+      .order("short_id", { ascending: true })
+  );
+
+  return (rows as unknown as { id: string; short_id: string | null; name: string }[]).map((r) => ({
+    id: r.id,
+    short_id: r.short_id ?? "",
+    name: r.name,
+  }));
+}
+
+/** Fetch lightweight decision list for reference multi-select. */
+export async function fetchDecisionsForSelect(): Promise<SelectOption[]> {
+  const client = getSupabaseClient();
+  const pid = projectId();
+
+  const rows = await paginatedQuery(() =>
+    client
+      .from("project_entities")
+      .select("id, short_id, name")
+      .eq("project_id", pid)
+      .eq("template_id", DECISION_TEMPLATE_ID)
+      .order("short_id", { ascending: true })
+  );
+
+  return (rows as unknown as { id: string; short_id: string | null; name: string }[]).map((r) => ({
+    id: r.id,
+    short_id: r.short_id ?? "",
+    name: r.name,
+  }));
+}
+
+/** Create a single task entity with edges. */
+export async function createTask(input: TaskCreateInput): Promise<{ id: string; short_id: string }> {
+  const { createEntity, createEdge } = await import("@/lib/supabase");
+  const config = getConfig();
+  const client = getSupabaseClient();
+  const pid = projectId();
+
+  const shortId = await getNextShortId();
+  const now = Date.now();
+
+  // Create the task entity
+  const entity = await createEntity({
+    template_id: TASK_TEMPLATE_ID,
+    name: input.title,
+    short_id: shortId,
+    status: "pending",
+    attributes: {
+      instructions: input.instructions,
+      priority: input.priority || "medium",
+      ...(input.phase ? { phase: input.phase, phase_name: input.phase_name || `Phase ${input.phase}` } : {}),
+    },
+    created_at: now,
+    updated_at: now,
+  });
+
+  // Create contains edge: project → task
+  await createEdge({
+    template_id: CONTAINS_TEMPLATE_ID,
+    source_id: pid,
+    target_id: entity.id,
+    created_at: now,
+    updated_at: now,
+  });
+
+  // Resolve dep short_ids to entity IDs and create depends_on edges
+  if (input.depShortIds.length > 0) {
+    const { data: depEntities } = await client
+      .from("entities")
+      .select("id, short_id")
+      .eq("company_id", config.company_id)
+      .in("short_id", input.depShortIds);
+
+    if (depEntities) {
+      for (const dep of depEntities) {
+        await createEdge({
+          template_id: DEPENDS_ON_TEMPLATE_ID,
+          source_id: entity.id,
+          target_id: dep.id,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+    }
+  }
+
+  // Resolve ref short_ids (decisions) and create constrains edges: decision(source) → task(target)
+  if (input.refShortIds.length > 0) {
+    const { data: refEntities } = await client
+      .from("entities")
+      .select("id, short_id")
+      .eq("company_id", config.company_id)
+      .in("short_id", input.refShortIds);
+
+    if (refEntities) {
+      for (const ref of refEntities) {
+        await createEdge({
+          template_id: CONSTRAINS_TEMPLATE_ID,
+          source_id: ref.id,
+          target_id: entity.id,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+    }
+  }
+
+  return { id: entity.id, short_id: shortId };
+}
+
+/** Bulk create tasks from parsed markdown data. */
+export async function bulkCreateTasks(
+  parsedTasks: ParsedTask[]
+): Promise<{ created: number; errors: string[] }> {
+  const { createEntity, createEdge } = await import("@/lib/supabase");
+  const config = getConfig();
+  const client = getSupabaseClient();
+  const pid = projectId();
+
+  // Get current highest short_id to assign sequential IDs
+  let nextNum = parseInt((await getNextShortId()).slice(1), 10);
+  const errors: string[] = [];
+  let created = 0;
+
+  // Collect all referenced short_ids (deps + refs) and resolve to entity IDs
+  const allRefShortIds = new Set<string>();
+  for (const task of parsedTasks) {
+    for (const dep of task.deps) allRefShortIds.add(dep);
+    for (const ref of task.refs) allRefShortIds.add(ref);
+  }
+
+  const shortIdToId = new Map<string, string>();
+  if (allRefShortIds.size > 0) {
+    const refIds = [...allRefShortIds];
+    for (let i = 0; i < refIds.length; i += 100) {
+      const chunk = refIds.slice(i, i + 100);
+      const { data } = await client
+        .from("entities")
+        .select("id, short_id")
+        .eq("company_id", config.company_id)
+        .in("short_id", chunk);
+      if (data) {
+        for (const e of data) {
+          if (e.short_id) shortIdToId.set(e.short_id, e.id);
+        }
+      }
+    }
+  }
+
+  // Create each task
+  for (const task of parsedTasks) {
+    if (task.errors.length > 0) {
+      errors.push(`${task.short_id}: ${task.errors.join(", ")}`);
+      continue;
+    }
+
+    try {
+      const shortId = `T${String(nextNum).padStart(3, "0")}`;
+      nextNum++;
+      const now = Date.now();
+
+      const entity = await createEntity({
+        template_id: TASK_TEMPLATE_ID,
+        name: task.title,
+        short_id: shortId,
+        status: "pending",
+        attributes: {
+          instructions: task.instructions,
+          priority: "medium",
+        },
+        created_at: now,
+        updated_at: now,
+      });
+
+      // Contains edge: project → task
+      await createEdge({
+        template_id: CONTAINS_TEMPLATE_ID,
+        source_id: pid,
+        target_id: entity.id,
+        created_at: now,
+        updated_at: now,
+      });
+
+      // Map the new task's original short_id to its entity ID for cross-references within the batch
+      shortIdToId.set(task.short_id, entity.id);
+      // Also map the assigned short_id
+      shortIdToId.set(shortId, entity.id);
+
+      // depends_on edges
+      for (const depSid of task.deps) {
+        const targetId = shortIdToId.get(depSid);
+        if (targetId) {
+          await createEdge({
+            template_id: DEPENDS_ON_TEMPLATE_ID,
+            source_id: entity.id,
+            target_id: targetId,
+            created_at: now,
+            updated_at: now,
+          });
+        } else {
+          errors.push(`${shortId}: dep ${depSid} not found`);
+        }
+      }
+
+      // constrains edges (refs are decisions): decision(source) → task(target)
+      for (const refSid of task.refs) {
+        const sourceId = shortIdToId.get(refSid);
+        if (sourceId) {
+          await createEdge({
+            template_id: CONSTRAINS_TEMPLATE_ID,
+            source_id: sourceId,
+            target_id: entity.id,
+            created_at: now,
+            updated_at: now,
+          });
+        }
+        // Refs to non-existent decisions are not errors — they may be informational
+      }
+
+      created++;
+    } catch (err) {
+      errors.push(`${task.short_id}: ${err instanceof Error ? err.message : "Unknown error"}`);
+    }
+  }
+
+  return { created, errors };
 }
 
 // --- Shared ---

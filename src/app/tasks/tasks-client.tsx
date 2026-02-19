@@ -19,10 +19,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Loader2, Plus, FileUp } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { formatRelativeTime } from "@/lib/format-utils";
 import { DetailModal } from "@/components/detail-modal";
+import { AddTaskModal } from "./add-task-modal";
+import { BulkAddModal } from "./bulk-add-modal";
 import { fetchTasks, type TaskWithDeps } from "./actions";
 
 const PAGE_SIZE = 50;
@@ -83,9 +86,13 @@ export function TasksClient({
   const [statusFilter, setStatusFilter] = useState<string>(initialStatusFilter ?? "all");
   const [phaseFilter, setPhaseFilter] = useState<string>("all");
 
-  // Modal state
+  // Detail modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTaskId, setModalTaskId] = useState<string>("");
+
+  // Creation modal state
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
@@ -160,11 +167,23 @@ export function TasksClient({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold">Tasks</h1>
-        <p className="mt-1 text-muted-foreground">
-          All tasks in this project with dependencies and status.
-        </p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Tasks</h1>
+          <p className="mt-1 text-muted-foreground">
+            All tasks in this project with dependencies and status.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setBulkModalOpen(true)}>
+            <FileUp className="mr-1.5 size-4" />
+            Bulk Add
+          </Button>
+          <Button size="sm" onClick={() => setAddModalOpen(true)}>
+            <Plus className="mr-1.5 size-4" />
+            Add Task
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -313,6 +332,17 @@ export function TasksClient({
           companyId={companyId}
         />
       )}
+
+      {/* Creation Modals */}
+      <AddTaskModal
+        open={addModalOpen}
+        onOpenChange={setAddModalOpen}
+        phases={initialPhases}
+      />
+      <BulkAddModal
+        open={bulkModalOpen}
+        onOpenChange={setBulkModalOpen}
+      />
     </div>
   );
 }
