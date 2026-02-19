@@ -376,7 +376,7 @@
   - deps: T071
   - Delete src/app/graph/ (entire directory), src/app/chat/ (entire directory), src/app/logs/ (entire directory — the page route only). Preserve any API routes under src/app/api/ that serve build history data (e.g., src/app/api/logs/) — these are consumed by the dashboard and task detail views. Remove Graph, Chat, and Logs nav items from app-sidebar.tsx. Move Settings to appear after Build in the sidebar nav. Remove any imports or references to deleted pages. Uninstall @xyflow/react and related graph dependencies if no longer used elsewhere. Run npm run build to verify no broken imports.
 
-- [ ] **T073** — Replace task and decision detail pages with modals
+- [x] **T073** — Replace task and decision detail pages with modals
   - refs: D039
   - deps: T062, T064
   - Convert task detail (currently /tasks/[id]) into a modal component rendered on the /tasks list page. Trigger: clicking a row opens the modal with that task detail content (instructions, dependencies, decision references, build history). Convert decision detail (currently /decisions/[id]) into a modal component rendered on the /decisions list page. Same trigger pattern. Both modals: dismiss with Escape key or clicking outside, render cross-links as buttons that swap modal content (clicking a decision ref from a task modal opens that decision detail in the same modal, with back navigation within the modal). Delete src/app/tasks/[id]/ and src/app/decisions/[id]/ route directories. Update any internal links that pointed to /tasks/[id] or /decisions/[id] to use the modal trigger instead.
