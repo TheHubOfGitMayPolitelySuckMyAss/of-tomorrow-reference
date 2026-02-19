@@ -406,7 +406,7 @@
   - deps: T068, T072
   - Create /tests route with page.tsx, actions.ts, tests-client.tsx. Add Tests nav item to sidebar (after Build, before Settings). Server action calls /api/test-health endpoint. Client displays: summary bar (total, passed, failed, duration), test results grouped by file with collapsible sections, each test showing name, pass/fail icon, duration in ms. Add Re-run Tests button that re-calls the API (bypassing the 5-minute cache — add a cache-bust param or force-refresh option to the API). Show loading state while tests run (can take up to 120s). Color-code: green header for all-pass files, red for files with failures.
 
-- [ ] **T079** — Settings: color-code health indicators, consolidate layout
+- [x] **T079** — Settings: color-code health indicators, consolidate layout
   - refs: D032
   - deps: T071
   - Add green color to Valid, Healthy, and Found badges in settings (green background/text for positive status). Add red treatment for invalid/unhealthy/not-found states. Move the three file-found indicators (tasks.md, decisions.md, .build-history/) into a single horizontal row instead of stacked layout. Add a loading spinner and success/error feedback to the Test Connection button — currently no visual response after clicking.
