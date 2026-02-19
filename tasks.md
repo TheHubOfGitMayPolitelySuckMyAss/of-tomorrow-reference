@@ -156,12 +156,12 @@
 - [x] **T029** — Build pull-sync (src/sync/pull.ts)
   - refs: D024, D023
   - deps: T024
-  - Pull task and decision entities via contains edges. Generate tasks.md and decisions.md. Create .logs/. Maintain id-map.json. Standalone: npx tsx src/sync/pull.ts.
+  - Pull task and decision entities via contains edges. Generate tasks.md and decisions.md. Create .build-history/. Maintain id-map.json. Standalone: npx tsx src/sync/pull.ts.
 
 - [x] **T030** — Build push-sync (src/sync/push.ts)
   - refs: D024, D023, D029
   - deps: T024, T025, T029
-  - Read .logs/. Parse results. Update entity status. Call upsertEntityEmbedding() on changes. Drift detection + mutex. Standalone: npx tsx src/sync/push.ts. Tests.
+  - Read .build-history/. Parse results. Update entity status. Call upsertEntityEmbedding() on changes. Drift detection + mutex. Standalone: npx tsx src/sync/push.ts. Tests.
 
 - [x] **T031** — Build TypeScript loop runner (src/loop.ts)
   - refs: D022
