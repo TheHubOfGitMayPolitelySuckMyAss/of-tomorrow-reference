@@ -339,7 +339,7 @@
   - deps: T061
   - Create /decisions route with 3 files: src/app/decisions/page.tsx, src/app/decisions/actions.ts, src/app/decisions/decisions-client.tsx. Actions: fetchDecisions() queries project_entities where template_id=tmpl_decision, extracts statement and rationale from entity.attributes. Client: table with columns ID, Statement (from attributes.statement or entity.name), Status, Feedback count. Status filter dropdown (active, challenged, revised, killed, ab_testing). Real-time Supabase subscription. Click row navigates to /decisions/[id]. Use shared StatusBadge from T061.
 
-- [ ] **T065** — Create decision detail page
+- [x] **T065** — Create decision detail page
   - deps: T064
   - Create /decisions/[id] route with 3 files: src/app/decisions/[id]/page.tsx, src/app/decisions/[id]/actions.ts, src/app/decisions/[id]/decision-detail-client.tsx. Actions: fetchDecisionDetail(id) gets entity + edges, resolves etmpl_constrains edges to find constrained tasks (this decision is source, tasks are targets). Display: header with short_id + statement + status badge, rationale card, success criteria card, constrained tasks card (linked to /tasks/[id]), feedback section, challenge/revise action buttons. Real-time subscription. Use shared components from T061.
 
