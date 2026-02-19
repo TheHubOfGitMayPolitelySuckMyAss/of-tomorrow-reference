@@ -7,9 +7,6 @@ import {
   ListChecks,
   Lightbulb,
   Play,
-  ScrollText,
-  Network,
-  MessageSquare,
   Settings,
 } from "lucide-react"
 
@@ -30,9 +27,6 @@ const navItems = [
   { title: "Tasks", href: "/tasks", icon: ListChecks },
   { title: "Decisions", href: "/decisions", icon: Lightbulb },
   { title: "Build", href: "/build", icon: Play },
-  { title: "Logs", href: "/logs", icon: ScrollText },
-  { title: "Graph", href: "/graph", icon: Network },
-  { title: "Chat", href: "/chat", icon: MessageSquare },
   { title: "Settings", href: "/settings", icon: Settings },
 ]
 

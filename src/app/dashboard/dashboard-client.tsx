@@ -329,9 +329,9 @@ export function DashboardClient({
               </Link>
             </Button>
             <Button variant="outline" asChild>
-              <Link href="/logs">
-                <ScrollText className="size-4 mr-2" />
-                View Logs
+              <Link href="/build">
+                <Play className="size-4 mr-2" />
+                View Build
               </Link>
             </Button>
           </div>
