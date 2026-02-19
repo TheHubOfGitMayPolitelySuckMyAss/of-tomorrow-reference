@@ -411,7 +411,7 @@
   - deps: T071
   - Add green color to Valid, Healthy, and Found badges in settings (green background/text for positive status). Add red treatment for invalid/unhealthy/not-found states. Move the three file-found indicators (tasks.md, decisions.md, .build-history/) into a single horizontal row instead of stacked layout. Add a loading spinner and success/error feedback to the Test Connection button — currently no visual response after clicking.
 
-- [ ] **T080** — Polish: hover states, dependency tooltips, markdown rendering
+- [x] **T080** — Polish: hover states, dependency tooltips, markdown rendering
   - deps: T073, T075, T076, T077
   - Add visible hover states to all clickable table rows in Tasks, Decisions, and Build History (subtle background highlight + pointer cursor). Add tooltips to dependency badge chips on the Tasks list — hover shows the dependency task title without needing to click through. Render markdown properly in build history content across all views (task modals, build history panel) — currently raw asterisks show instead of bold text. Use a lightweight markdown renderer (e.g., react-markdown or a simple regex-based formatter for bold/lists only).
 
