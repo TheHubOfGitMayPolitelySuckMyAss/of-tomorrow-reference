@@ -367,7 +367,7 @@
   - refs: D040
   - Update the project entity name from Dev Of Tomorrow to App Builder in the database. Update app-sidebar.tsx: change header from Of Tomorrow / Platform to App Builder Of Tomorrow with subtitle showing the project name fetched from settings/config (not hardcoded). Remove the Project and Tools section group labels from sidebar — the nav list is short enough without grouping.
 
-- [ ] **T071** — Rename .logs/ to .build-history/ and update all references
+- [x] **T071** — Rename .logs/ to .build-history/ and update all references
   - refs: D041
   - Fully replace the logs concept with build history. Rename the .logs/ directory to .build-history/ on disk. Rename functions: logsDir() to buildHistoryDir(), logPath() to buildHistoryPath() in src/lib/paths.ts. Find and update ALL references to .logs/ across the entire codebase — there are 19+ references across 9 files including: src/lib/paths.ts and paths.test.ts, src/watcher.ts (6 refs including hardcoded git add .logs/ commands), src/watcher.test.ts (3 refs in test data/assertions), src/sync/push.ts, src/sync/pull.ts, src/loop.ts (including the agent spawn prompt at line 368 that tells agents to create files in .logs/), src/app/settings/settings-client.tsx (UI label), and AGENTS.md (3 refs in docs). Update file naming pattern from .logs/T{number}-{slug}.md to .build-history/T{number}-{slug}.md. Run npm test and npm run build to verify no broken references.
 
