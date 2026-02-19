@@ -4,17 +4,13 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   LayoutDashboard,
-  Box,
-  Workflow,
-  ClipboardList,
-  FileJson,
-  Network,
+  ListChecks,
+  Lightbulb,
+  Play,
   ScrollText,
+  Network,
   MessageSquare,
   Settings,
-  Play,
-  BarChart3,
-  RefreshCw,
 } from "lucide-react"
 
 import {
@@ -30,23 +26,52 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 
-const navItems = [
+const projectItems = [
   { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { title: "Entities", href: "/entities", icon: Box },
-  { title: "Processes", href: "/processes", icon: Workflow },
-  { title: "Proc. Templates", href: "/process-templates", icon: ClipboardList },
-  { title: "Entity Templates", href: "/entity-templates", icon: FileJson },
-  { title: "Graph", href: "/graph", icon: Network },
-  { title: "Stocks", href: "/stocks", icon: BarChart3 },
-  { title: "Loops", href: "/feedback-loops", icon: RefreshCw },
+  { title: "Tasks", href: "/tasks", icon: ListChecks },
+  { title: "Decisions", href: "/decisions", icon: Lightbulb },
   { title: "Build", href: "/build", icon: Play },
   { title: "Logs", href: "/logs", icon: ScrollText },
+]
+
+const toolItems = [
+  { title: "Graph", href: "/graph", icon: Network },
   { title: "Chat", href: "/chat", icon: MessageSquare },
   { title: "Settings", href: "/settings", icon: Settings },
 ]
 
 export function AppSidebar() {
   const pathname = usePathname()
+
+  const renderNavGroup = (label: string, items: typeof projectItems) => (
+    <SidebarGroup>
+      <SidebarGroupLabel>{label}</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {items.map((item) => {
+            const isActive =
+              pathname === item.href ||
+              pathname.startsWith(item.href + "/")
+
+            return (
+              <SidebarMenuItem key={item.href}>
+                <SidebarMenuButton
+                  asChild
+                  isActive={isActive}
+                  tooltip={item.title}
+                >
+                  <Link href={item.href}>
+                    <item.icon />
+                    <span>{item.title}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
 
   return (
     <Sidebar collapsible="icon">
@@ -68,33 +93,8 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Navigation</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {navItems.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  pathname.startsWith(item.href + "/")
-
-                return (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={isActive}
-                      tooltip={item.title}
-                    >
-                      <Link href={item.href}>
-                        <item.icon />
-                        <span>{item.title}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {renderNavGroup("Project", projectItems)}
+        {renderNavGroup("Tools", toolItems)}
       </SidebarContent>
       <SidebarRail />
     </Sidebar>

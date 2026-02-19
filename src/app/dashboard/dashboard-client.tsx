@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -101,7 +100,6 @@ export function DashboardClient({
   supabaseKey: string;
   companyId: string;
 }) {
-  const router = useRouter();
   const [data, setData] = useState(initialData);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -216,13 +214,9 @@ export function DashboardClient({
               {searchResults.map((r) => {
                 const template = templateMap.get(r.template_id);
                 return (
-                  <button
+                  <div
                     key={r.id}
-                    onClick={() => {
-                      router.push(`/entities/${r.id}`);
-                      setSearchQuery("");
-                    }}
-                    className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50 transition-colors"
+                    className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm"
                   >
                     <span className="font-mono text-xs text-muted-foreground w-12 shrink-0">
                       {r.short_id ?? "—"}
@@ -239,7 +233,7 @@ export function DashboardClient({
                     <span className="ml-auto shrink-0">
                       <StatusBadge status={r.status} />
                     </span>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -255,10 +249,7 @@ export function DashboardClient({
 
       {/* Summary cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card
-          className="cursor-pointer hover:bg-muted/30 transition-colors"
-          onClick={() => router.push("/entities")}
-        >
+        <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-2">
               <Box className="size-4" />
@@ -273,10 +264,7 @@ export function DashboardClient({
           </CardContent>
         </Card>
 
-        <Card
-          className="cursor-pointer hover:bg-muted/30 transition-colors"
-          onClick={() => router.push("/processes")}
-        >
+        <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-2">
               <Workflow className="size-4" />
@@ -347,10 +335,9 @@ export function DashboardClient({
             ) : (
               <div className="space-y-3">
                 {data.entityCountsByTemplate.map((item) => (
-                  <button
+                  <div
                     key={item.templateId}
-                    onClick={() => router.push(`/entities?template=${item.templateId}`)}
-                    className="flex w-full items-center justify-between gap-2 text-left hover:bg-muted/30 -mx-2 px-2 py-1 rounded transition-colors"
+                    className="flex w-full items-center justify-between gap-2 text-left -mx-2 px-2 py-1 rounded"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
@@ -362,7 +349,7 @@ export function DashboardClient({
                     <span className="text-sm tabular-nums text-muted-foreground shrink-0">
                       {item.count}
                     </span>
-                  </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -427,8 +414,6 @@ export function DashboardClient({
                       return (
                         <TableRow
                           key={proc.id}
-                          className="cursor-pointer"
-                          onClick={() => router.push(`/processes/${proc.id}`)}
                         >
                           <TableCell>
                             <div className="font-medium text-sm">{proc.name}</div>
@@ -468,10 +453,9 @@ export function DashboardClient({
                 {data.recentEntities.map((entity) => {
                   const template = templateMap.get(entity.template_id);
                   return (
-                    <button
+                    <div
                       key={entity.id}
-                      onClick={() => router.push(`/entities/${entity.id}`)}
-                      className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-muted/50 transition-colors -mx-2"
+                      className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm -mx-2"
                     >
                       <span
                         className="size-2 rounded-full shrink-0"
@@ -482,7 +466,7 @@ export function DashboardClient({
                       <span className="text-xs text-muted-foreground shrink-0 w-14 text-right">
                         {formatRelativeTime(entity.updated_at)}
                       </span>
-                    </button>
+                    </div>
                   );
                 })}
               </div>

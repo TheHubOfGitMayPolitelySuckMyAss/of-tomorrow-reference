@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import {
   ReactFlow,
@@ -226,8 +225,6 @@ export function GraphClient({
   supabaseKey,
   companyId,
 }: GraphClientProps) {
-  const router = useRouter();
-
   // Template maps for lookups
   const entityTemplateMap = useMemo(
     () => new Map(entityTemplates.map((t) => [t.id, t])),
@@ -377,12 +374,10 @@ export function GraphClient({
     };
   }, [supabaseUrl, supabaseKey, companyId]);
 
-  // Click node → navigate to entity detail
+  // Click node — no-op since generic entity detail pages were removed
   const onNodeClick: NodeMouseHandler = useCallback(
-    (_event, node) => {
-      router.push(`/entities/${node.id}`);
-    },
-    [router]
+    (_event, _node) => {},
+    []
   );
 
   // Reset filters

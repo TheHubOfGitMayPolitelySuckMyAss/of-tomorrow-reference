@@ -329,7 +329,7 @@ export function LogsClient({
                       </TableCell>
                       <TableCell>
                         <button
-                          onClick={() => router.push(`/entities/${task.id}`)}
+                          onClick={() => router.push(`/tasks/${task.id}`)}
                           className="font-medium text-left hover:underline"
                         >
                           {task.name}
