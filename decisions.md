@@ -217,3 +217,39 @@
 **Rationale:** The old app-builder proved that a focused dev-workflow UI is more usable. Entity/edge plumbing is implementation detail. Users think in tasks and decisions, not entities and edges. No dead code — if it is not in the nav, delete it.
 
 ---
+
+### D039 — Modals replace detail pages for tasks and decisions
+
+**Rationale:** Separate detail pages with back buttons break user flow and require full page navigation to return to context.
+
+---
+
+### D040 — Rename display to App Builder Of Tomorrow with project name from settings
+
+**Rationale:** The sidebar header is hardcoded to Of Tomorrow / Platform. The app-builder is one tool within the larger Of Tomorrow Platform — the display name should reflect this.
+
+---
+
+### D041 — Build History replaces Logs everywhere
+
+**Rationale:** The standalone Logs page duplicates task information already visible in the Tasks list and Build page. There are 19+ references across 9 files that must be updated.
+
+---
+
+### D042 — Remove Graph, Chat, and Logs pages
+
+**Rationale:** Graph lacks click-to-detail interactivity and is unreadable at current entity density. Chat is a local pattern-matching engine weaker than Claude Code/Cowork for project queries.
+
+---
+
+### D043 — Bulk import uses existing markdown format with validation preview
+
+**Rationale:** The format is already proven across 69 tasks and 32 decisions. Same format for both single-item and bulk-add modals.
+
+---
+
+### D044 — Tests page for viewing full test results
+
+**Rationale:** The test-health API endpoint (T068) exists but only surfaces as a dashboard card showing passed/total. Useful for monitoring test health during active development.
+
+---
