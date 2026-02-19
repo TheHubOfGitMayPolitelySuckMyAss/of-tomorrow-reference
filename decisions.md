@@ -2,218 +2,146 @@
 
 ---
 
-### D001 — Supabase Postgres as central database
+### D001 — Shared database with the app-builder
 
-**Rationale:** Multiple clients (web UI, dev tool instances, Discord bot, embedded widgets) need the same data simultaneously. Supabase gives us hosted Postgres with built-in API, RLS for multi-tenant isolation, real-time subscriptions, and auth. Already proven in the v1 app-builder. Local development via Supabase CLI + Docker.
-
----
-
-### D002 — ULID for all primary keys
-
-**Rationale:** Time-sortable without a sequence, no coordination needed between writers, human-readable timestamps embedded. Use the ulid npm package via a shared generateId() helper.
+**Rationale:** Platform and app-builder share one Supabase instance with the 8-table systems framework schema. Same entity_templates, edge_templates, process_templates, feedback_loop_templates (seeded once, used by both). Different project_id scopes each project's entities. Shared schema means no data duplication and cross-project intelligence works out of the box.
 
 ---
 
-### D003 — Eight core tables: the systems framework schema
+### D002 — Platform app is a separate Next.js application
 
-**Rationale:** The entire platform is modeled with 8 tables: entity_templates, entities, edge_templates, edges, process_templates, processes, stocks_and_flows, feedback_loop_templates. Entity types, relationship types, process structures, and feedback loops are all defined in data (JSONB), not in schema. Adding a new concept is an INSERT, not a migration. See the Systems Framework document for full schema definitions.
-
----
-
-### D004 — JSONB with schema validation for type flexibility
-
-**Rationale:** Entity templates define attribute_schema, input_schema, and output_schema as JSON Schema objects. All schemas recursively resolve to primitive types: string, number, boolean, date, url, image, video, audio, file (plus compound types array and object whose leaves must be primitives). Validation via ajv at the application layer.
+**Rationale:** Standalone Next.js 15 app built BY the app-builder as a submodule project. Connects to the same Supabase instance. Own UI, routes, and features focused on business operations, worker management, and system orchestration — not software development.
 
 ---
 
-### D005 — Everything is an entity, differentiated by template
+### D003 — pgvector for semantic search across the learning store
 
-**Rationale:** Businesses, tasks, workers, decisions, experiments, contacts, certifications, notes — all rows in the entities table, differentiated by template_id. Any query, dashboard, or API works uniformly across all types.
-
----
-
-### D006 — Edges as first-class connections
-
-**Rationale:** All relationships between entities live in the edges table, typed by edge_template. Dependencies, ownership, measurements, triggers, annotations — all the same structure. System topology is queryable and visualizable.
+**Rationale:** The learning store — "find experiments similar to this one," "what have we tried in markets like Z?" — is a semantic search problem. Keyword matching on JSONB misses cross-pollination. The embedding column and pgvector index are already created by the app-builder (entities table). Platform adds the search UIs and the embedding generation calls on entity mutations. Cost is one API call per entity create/update.
 
 ---
 
-### D007 — The learning loop is hardcoded behavior, not configurable
+### D004 — Beer's Viable System Model: five functions explicitly represented
 
-**Rationale:** Entity templates with requires_prediction = true enforce that the prediction field must be populated before status can transition to any lifecycle state marked is_executing = true. Predictions are immutable once set. NOT configurable.
-
----
-
-### D008 — Process templates define workflows as directed step graphs
-
-**Rationale:** A process template is a reusable workflow blueprint: steps referencing entity templates, with routing logic between them (static or LLM-driven). Versioned and performance-tracked.
+**Rationale:** Stafford Beer's VSM requires: operations (tasks/processes), coordination (process templates, LLM routing), control (guardrails, kill-by-default), intelligence (environment scanning), and policy (company purpose). Platform explicitly supports intelligence via market scanning process templates and environment monitoring feedback loops. Without this, the system is reactive rather than proactive.
 
 ---
 
-### D009 — LLMs drive process routing, feedback evaluation, and validation
+### D005 — Cynefin-aware experiment defaults by scale
 
-**Rationale:** Schema defines what's possible. LLMs decide what's appropriate. Applies to: process routing, feedback evaluation, semantic I/O validation, stock interpretation, task decomposition, entity creation from unstructured input. All decisions logged with reasoning.
-
----
-
-### D010 — Feedback loops are LLM-evaluated with constrained action menus
-
-**Rationale:** Loop templates define observation triggers, natural language criteria, and constrained actions. Confidence threshold controls human escalation. Evaluations logged as loop_evaluation entities.
+**Rationale:** Portfolio experiments are complex (probe-sense-respond): lower confidence thresholds, shorter kill timelines, higher tolerance for surprise. Execution experiments are complicated (sense-analyze-respond): tighter statistical rigor, larger samples, longer evaluation windows. Defaults live on entity_template config or process_template default_guardrails, keyed by experiment scale attribute.
 
 ---
 
-### D011 — Stocks and flows separated: config on entity, observations in table
+### D006 — Learning loop cycle time as a first-class stock
 
-**Rationale:** Stock observation config (schedule, source, normal range, alerts) on entity's stock_observations attribute. Periodic observations in stocks_and_flows table. Query most recent for current state; query range for trends.
-
----
-
-### D012 — Notes are entities with annotates edges
-
-**Rationale:** Qualitative observations as note entities connected via annotates edges. Searchable, includable in LLM evaluation context. Institutional knowledge accumulates over time.
+**Rationale:** Boyd's OODA: the entity that cycles faster wins. Track "average learning loop cycle time" as a stock on every business entity. Feedback loop flags increasing cycle times. Dashboard displays cycle time trends alongside prediction accuracy.
 
 ---
 
-### D013 — Experiments graduate to SOPs through confidence, never permanently
+### D007 — Temporal trend summaries in LLM evaluation context
 
-**Rationale:** Process templates start is_sop = false. Consistent results raise sop_confidence. Promotion at threshold (default 0.8). Never permanent — fork, change one variable, A/B test, promote winner.
-
----
-
-### D014 — Kill by default
-
-**Rationale:** Every experiment survives only by producing evidence. System tracks and flags low kill rates.
+**Rationale:** When feedback loops pull data_to_include, add a standard trend summary: "this stock increased 12% per period for the last 4 periods." Computed at evaluation time from recent stocks_and_flows records. Gives LLM trajectory context without requiring raw data computation.
 
 ---
 
-### D015 — Single-variable iteration at execution scale
+### D008 — Entity history via Postgres trigger
 
-**Rationale:** When decision = 'adjust', exactly one adjusted_variable documented. System warns on multi-variable changes.
-
----
-
-### D016 — Multi-tenant from day one with company_id on every table
-
-**Rationale:** RLS enforces isolation. Of Tomorrow is tenant #1.
+**Rationale:** Already created by the app-builder (entity_history table + trigger). Platform uses it for: full experiment audit trails, compliance, debugging state transitions. No additional schema needed.
 
 ---
 
-### D017 — Next.js 15 App Router with server actions
+### D009 — Experiment creator with mandatory prediction UI
 
-**Rationale:** Full-stack TypeScript. Server actions for DB access. API routes only for external integrations. Proven in v1.
-
----
-
-### D018 — The platform is itself a business in the portfolio
-
-**Rationale:** Of Tomorrow Platform is entity #1 of type business. Its development and scaling tracked as experiments and processes within itself.
+**Rationale:** Core user interaction. Cannot submit without hypothesis, success metric, and prediction. Prediction step is a separate screen — deliberate act, not just a field. Timestamp displayed alongside result for visceral delta visibility.
 
 ---
 
-### D019 — Prediction accuracy as meta-metric
+### D010 — Worker communication via Discord bot (v1), extensible to SMS/Twilio
 
-**Rationale:** Track average absolute delta by month, entity template type, experiment scale. Displayed on dashboard. If not improving, the system isn't learning.
-
----
-
-### D020 — Input/output schemas resolve recursively to primitive types
-
-**Rationale:** Every leaf property must resolve to: string, number, boolean, date, url, image, video, audio, or file. Process step validation checks structural conformance (JSON Schema) and semantic adequacy (LLM).
+**Rationale:** Discord is free, has rich bot API, threads, voice, good mobile app. Communication abstraction layer so SMS, email, push notifications added later without changing dispatch logic.
 
 ---
 
-### D021 — Dev tool as upgradable git submodule
+### D011 — AI transcript and communication mining
 
-**Rationale:** Reads .oftomorrow/config.json from parent. Decisions/tasks generated from DB. Upgrading = updating submodule. Proven in v1.
-
----
-
-### D022 — Spawner + watcher split for agent lifecycle
-
-**Rationale:** Spawner (loop.ts) discovers eligible tasks and launches agents — fire-and-forget. Watcher (watcher.ts) handles commit, merge, sync, cleanup. Both independently restartable. Proven in v1.
+**Rationale:** LLMs process all transcripts, chats, and communications to extract: contacts, pain points, buying signals, competitive intel, new ideas, effective techniques. Extracted data becomes entities and edges. Institutional knowledge compounds at scale.
 
 ---
 
-### D023 — Log files are the sole completion signal
+### D012 — Contacts as first-class intelligence
 
-**Rationale:** Push-sync reads log files for "Result: Success" — never checkboxes or UI state. Proven in v1.
-
----
-
-### D024 — Bridge period: markdown files as agent interface
-
-**Rationale:** Pull-sync generates decisions.md and tasks.md from entities/edges. Results written back via push-sync. Markdown is an interface, not source of truth.
+**Rationale:** Contact entities with interaction_log, pain_points, buying_signals. Auto-compiled briefings before contact interactions. Pain points reaching critical mass across contacts auto-flag portfolio-level hypotheses.
 
 ---
 
-### D025 — Seeded defaults reproduce v1 functionality
+### D013 — Embedded AI chat in test apps for client feedback
 
-**Rationale:** Fresh install seeds 14 entity templates, 15 edge templates, 7 process templates, 5 feedback loop templates. Working system immediately.
-
----
-
-### D026 — Decisions as hypotheses with feedback logs
-
-**Rationale:** Decision entities with statement, rationale, success_criteria, feedback_log. Status: active → challenged → revised → killed → ab_testing.
+**Rationale:** Test apps include AI chat widget with access to decision entities. Collects feedback, creates notes on decisions, flags challenged decisions, creates tasks for fixes. Client feedback feeds directly into the learning loop.
 
 ---
 
-### D027 — Tasks are the universal work unit with I/O schemas
+### D014 — Dynamic pricing for unclaimed tasks
 
-**Rationale:** Every piece of work is a task entity with assignee_type, I/O schemas, required certifications. Uniform tracking.
-
----
-
-### D028 — Skills as certifications, not roles
-
-**Rationale:** Workers have certifications at levels, not roles. Tasks require certifications at minimum levels. No role taxonomy.
+**Rationale:** Auto-escalate price on schedule. Each escalation is an execution-level experiment. Workers set minimum rates; system matches. Over time, learns market-clearing prices by task type and urgency.
 
 ---
 
-### D029 — pgvector for semantic search across entities
+### D015 — Worker availability and preference profiles
 
-**Rationale:** vector(1536) embedding column on entities. Generate on create/update. Enables "find similar experiments," "what decisions relate to Y," richer agent context. Supabase has pgvector built in.
-
----
-
-### D030 — Large payload storage: inline small, object storage large
-
-**Rationale:** Entity input_data/output_data < ~50KB inline JSONB. Larger payloads in Supabase Storage, referenced as {"type": "file", "url": "...", "mime_type": "..."}. Markdown preferred for large text.
+**Rationale:** Worker attributes: availability_windows, work_mode (online/physical/both), location, transportation, exclusions, minimum_rates. Task matching respects all constraints. Workers can always self-serve regardless — preferences only control push dispatch.
 
 ---
 
-### D031 — Entity history via Postgres trigger
+### D016 — AI scheduling for human tasks
 
-**Rationale:** Trigger on entities captures status changes and attribute diffs to entity_history. Automatic, no application code dependency.
-
----
-
-### D032 — Dark theme by default
-
-**Rationale:** All UI uses dark theme as default. Tailwind dark mode classes as primary styling. Light mode supported but not default.
+**Rationale:** AI identifies contact, sends calendar invite, adds notetaker, generates task with time + script + deck + briefing. Worker shows up prepared. AI handles coordination overhead.
 
 ---
 
-### D035 — Short IDs are unique per project, not globally
+### D017 — Certification via training + simulated assessment
 
-**Rationale:** Multiple projects under the same company need independent task/decision numbering. Since project membership is determined by contains edges (not a column on entities), a DB-level compound unique is not possible. Pull-sync scopes by project_id from config, ensuring each project sees only its own entities.
-
----
-
-### D036 — Postgres views for project-scoped data access
-
-**Rationale:** Multiple projects share the same Supabase instance and company_id. Without project scoping, the app-builder UI shows platform entities and vice versa. Views handle the join once at the DB layer — performant, consistent, and no risk of missing a filter in application code. RLS with per-user project access will be layered on top when worker access control is needed.
+**Rationale:** Training materials + AI-avatar or form-based assessment. Level from quality metrics. Certification_flow process template manages it. Training content and thresholds are themselves experiments.
 
 ---
 
-### D037 — Enable Supabase real-time on core tables
+### D018 — Market intelligence as proactive system function
 
-**Rationale:** The app-builder has 15 client components with real-time subscriptions but the supabase_realtime publication has zero tables registered. Must add core tables to the publication so postgres_changes events fire.
+**Rationale:** Per Beer's VSM intelligence function. market_intelligence process template ingests signals, synthesizes patterns via LLM, generates business hypotheses. environment_scan feedback loop monitors scanning pace vs market change rate.
 
 ---
 
-### D038 — Domain-specific views per tool role
+### D019 — Decisions deployable as A/B tests
 
-**Rationale:** The old app-builder proved that a focused dev-workflow UI is more usable. Entity/edge plumbing is implementation detail. Users think in tasks and decisions, not entities and edges. No dead code — if it is not in the nav, delete it.
+**Rationale:** Decision status = 'ab_testing' → feature flags → both variants deployed → measure against success_criteria → auto-resolve on statistical significance. Decision entity IS the A/B test record.
+
+---
+
+### D020 — Blast radius control via phased ramps
+
+**Rationale:** New variants start minimal. Track "blast radius" as stock on experiments. Feedback loops flag when exposure expanded faster than confidence warranted.
+
+---
+
+### D021 — Projects as the unit of coordinated work
+
+**Rationale:** Project entities group related tasks with shared context, lifecycle phases, required certifications, handoff capability. Workers commit progress and release for others. Projects connect to businesses via contains edges.
+
+---
+
+### D022 — Platform as multi-tenant SaaS
+
+**Rationale:** company_id on every table from day one. Enterprise licensing of the management infrastructure is a revenue stream. Organizations use platform for their own workforce without running an idea factory.
+
+---
+
+### D023 — Dark theme by default
+
+**Rationale:** All platform UI uses dark theme as default. Consistent with app-builder styling. Tailwind dark mode classes as primary. Light mode supported but not default.
+
+---
+
+### D024 — Production secret management for sensitive endpoints
+
+**Rationale:** CRON endpoints (T028) currently accept a hardcoded CRON_SECRET. Production deployment requires proper environment variable management via .env.local / Vercel env vars. Never commit secrets to source control. All API route handlers that check secrets must read from process.env.
 
 ---
