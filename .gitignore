@@ -31,8 +31,8 @@ yarn-error.log*
 # env files
 .env*
 
-# project config (contains secrets, may be symlinked in worktrees)
-.oftomorrow/
+# project config (contains secrets, symlinked in worktrees)
+.oftomorrow
 
 # mcp config (contains access tokens)
 .mcp.json

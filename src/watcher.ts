@@ -9,6 +9,19 @@ import { parseResult } from "./lib/log-parser";
 const AUTO_RESOLVE_MAX_TURNS = 10;
 const TSC_TIMEOUT_MS = 60_000;
 
+/** Items symlinked into worktrees by setupWorktreeEnvironment() — must never be committed. */
+export const WORKTREE_SYMLINK_EXCLUDES = [".oftomorrow", "node_modules"];
+
+/** Unstage symlinked items that must never be committed to any branch. */
+function unstageWorktreeSymlinks(cwd: string): void {
+  const paths = WORKTREE_SYMLINK_EXCLUDES.join(" ");
+  try {
+    execSync(`git reset HEAD -- ${paths}`, { cwd, stdio: "pipe" });
+  } catch {
+    // Not staged — nothing to unstage
+  }
+}
+
 interface WorktreeStatus {
   taskId: string;
   path: string;
@@ -202,6 +215,7 @@ function commitWorktreeChanges(wtPath: string, taskId: string, result: string): 
   try {
     // Stage all changes
     execSync("git add -A", { cwd: wtPath, stdio: "pipe" });
+    unstageWorktreeSymlinks(wtPath);
 
     // Check if there's anything to commit
     const status = execSync("git status --porcelain", { cwd: wtPath, stdio: "pipe" }).toString().trim();
@@ -576,6 +590,7 @@ async function attemptAutoResolve(
   // Stage and commit
   try {
     execSync("git add -A", { cwd: mainRoot, stdio: "pipe" });
+    unstageWorktreeSymlinks(mainRoot);
     execSync(
       `git commit --no-edit -m "Merge with auto-resolved conflicts for ${taskId}"`,
       { cwd: mainRoot, stdio: "pipe" }

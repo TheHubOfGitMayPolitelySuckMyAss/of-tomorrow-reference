@@ -4,6 +4,7 @@ import { resolve } from "path";
 import { pullSync } from "./sync/pull";
 import { tasksPath, worktreesDir, projectPath, logsDir } from "./lib/paths";
 import { claimTask } from "./lib/supabase";
+import { WORKTREE_SYMLINK_EXCLUDES } from "./watcher";
 
 // --- Constants ---
 
@@ -182,7 +183,7 @@ function loadIdMap(): Record<string, string> {
 export function setupWorktreeEnvironment(worktreePath: string): void {
   const root = projectPath();
 
-  const items = [".oftomorrow", "node_modules"];
+  const items = WORKTREE_SYMLINK_EXCLUDES;
 
   for (const item of items) {
     const target = resolve(root, item);

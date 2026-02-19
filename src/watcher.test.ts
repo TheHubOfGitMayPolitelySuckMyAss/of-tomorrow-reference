@@ -10,10 +10,12 @@ import {
   detectStaleSourceFiles,
   printStaleCodeWarning,
   WATCHED_SOURCE_FILES,
+  WORKTREE_SYMLINK_EXCLUDES,
 } from "./watcher";
-import { mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
+import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { tmpdir } from "os";
+import { execSync } from "child_process";
 
 describe("watcher", () => {
   describe("parseLogResult", () => {
@@ -390,6 +392,32 @@ describe("watcher", () => {
 
     it("printStaleCodeWarning does not throw", () => {
       expect(() => printStaleCodeWarning(["src/watcher.ts"])).not.toThrow();
+    });
+  });
+
+  describe("WORKTREE_SYMLINK_EXCLUDES", () => {
+    it("includes .oftomorrow and node_modules", () => {
+      expect(WORKTREE_SYMLINK_EXCLUDES).toContain(".oftomorrow");
+      expect(WORKTREE_SYMLINK_EXCLUDES).toContain("node_modules");
+    });
+  });
+
+  describe("gitignore symlink protection", () => {
+    it(".gitignore ignores .oftomorrow without trailing slash", () => {
+      const gitignore = readFileSync(
+        resolve(__dirname, "../.gitignore"),
+        "utf-8"
+      );
+      const lines = gitignore.split("\n").map((l) => l.trim());
+      expect(lines).toContain(".oftomorrow");
+      expect(lines).not.toContain(".oftomorrow/");
+    });
+
+    it(".oftomorrow is not tracked by git", () => {
+      const tracked = execSync("git ls-files .oftomorrow", { stdio: "pipe" })
+        .toString()
+        .trim();
+      expect(tracked).toBe("");
     });
   });
 });
