@@ -355,7 +355,7 @@
 - [x] **T068** — Add test health API endpoint
   - Create src/app/api/test-health/route.ts. This API route runs npx vitest run --reporter=json in the parent project directory (resolve via config projectRoot or ../), parses the JSON output, and returns {total, passed, failed, duration}. Handle errors gracefully (vitest not installed, no tests found, test runner crash). The dashboard summary card will call this endpoint to show test health. Reference implementation at ../app-builder/src/app/(dashboard)/api/test-health/route.ts.
 
-- [ ] **T069** — Wire cross-links between tasks and decisions
+- [x] **T069** — Wire cross-links between tasks and decisions
   - deps: T063, T065
   - In task-detail-client.tsx: decision reference short_ids should be clickable links navigating to /decisions/[id]. In decision-detail-client.tsx: constrained task short_ids should be clickable links navigating to /tasks/[id]. Verify bidirectional navigation works: click a decision ref from task detail, then click a constrained task from that decision detail, should return to the original task. Use Next.js Link component for client-side navigation.
 
