@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { getBrowserClient } from "@/lib/supabase-browser";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -118,7 +118,7 @@ export function TasksClient({
 
   // Real-time subscription
   useEffect(() => {
-    const client = createClient(supabaseUrl, supabaseKey);
+    const client = getBrowserClient(supabaseUrl, supabaseKey);
     const channel = client
       .channel("tasks-list")
       .on(

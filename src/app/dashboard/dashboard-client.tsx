@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { getBrowserClient } from "@/lib/supabase-browser";
 import Link from "next/link";
 import { DetailModal } from "@/components/detail-modal";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -182,7 +182,7 @@ export function DashboardClient({
 
   // Real-time subscription for entity changes
   useEffect(() => {
-    const client = createClient(supabaseUrl, supabaseKey);
+    const client = getBrowserClient(supabaseUrl, supabaseKey);
     const channel = client
       .channel("dashboard-updates")
       .on(
@@ -225,7 +225,7 @@ export function DashboardClient({
       </div>
 
       {/* Summary cards — single row on desktop, all clickable */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid gap-4 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <Link href="/tasks" className="block">
           <Card className="transition-colors hover:bg-muted/50 cursor-pointer h-full">
             <CardHeader className="pb-2">

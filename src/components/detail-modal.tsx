@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { getBrowserClient } from "@/lib/supabase-browser";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -482,7 +482,7 @@ export function DetailModal({
   // Real-time subscription
   useEffect(() => {
     if (!open) return;
-    const client = createClient(supabaseUrl, supabaseKey);
+    const client = getBrowserClient(supabaseUrl, supabaseKey);
     const channel = client
       .channel(`detail-modal-${current?.id}`)
       .on(

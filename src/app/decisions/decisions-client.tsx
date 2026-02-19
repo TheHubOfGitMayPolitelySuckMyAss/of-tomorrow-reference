@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { getBrowserClient } from "@/lib/supabase-browser";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
@@ -79,7 +79,7 @@ export function DecisionsClient({
 
   // Real-time subscription
   useEffect(() => {
-    const client = createClient(supabaseUrl, supabaseKey);
+    const client = getBrowserClient(supabaseUrl, supabaseKey);
     const channel = client
       .channel("decisions-list")
       .on(
