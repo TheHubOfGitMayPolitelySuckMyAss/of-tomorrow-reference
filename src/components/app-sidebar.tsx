@@ -7,6 +7,7 @@ import {
   ListChecks,
   Lightbulb,
   Play,
+  FlaskConical,
   Settings,
 } from "lucide-react"
 
@@ -27,6 +28,7 @@ const navItems = [
   { title: "Tasks", href: "/tasks", icon: ListChecks },
   { title: "Decisions", href: "/decisions", icon: Lightbulb },
   { title: "Build", href: "/build", icon: Play },
+  { title: "Tests", href: "/tests", icon: FlaskConical },
   { title: "Settings", href: "/settings", icon: Settings },
 ]
 

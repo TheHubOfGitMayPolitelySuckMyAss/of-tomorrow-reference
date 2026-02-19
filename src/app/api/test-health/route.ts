@@ -1,6 +1,20 @@
 import { execFile } from "child_process";
-import { resolve } from "path";
+import { resolve, relative } from "path";
 import { resolveProjectRoot } from "@/lib/paths";
+
+export interface TestResult {
+  name: string;
+  status: "passed" | "failed";
+  duration: number;
+  failureMessage?: string;
+}
+
+export interface TestFileResult {
+  file: string;
+  status: "passed" | "failed";
+  tests: TestResult[];
+  duration: number;
+}
 
 export interface TestHealthResult {
   total: number;
@@ -8,6 +22,7 @@ export interface TestHealthResult {
   failed: number;
   duration: number;
   timestamp: number;
+  testFiles: TestFileResult[];
 }
 
 let cachedResult: TestHealthResult | null = null;
@@ -26,6 +41,7 @@ function runTests(): Promise<TestHealthResult> {
       {
         cwd: projectRoot,
         timeout: 120_000,
+        maxBuffer: 10 * 1024 * 1024, // 10MB for detailed JSON output
         env: { ...process.env, NODE_ENV: "test" },
       },
       (_error, stdout, stderr) => {
@@ -40,7 +56,47 @@ function runTests(): Promise<TestHealthResult> {
           const passed = json.numPassedTests ?? 0;
           const failed = json.numFailedTests ?? 0;
 
-          resolvePromise({ total, passed, failed, duration, timestamp: Date.now() });
+          const testFiles: TestFileResult[] = [];
+
+          if (Array.isArray(json.testResults)) {
+            for (const fileResult of json.testResults) {
+              const filePath = relative(projectRoot, fileResult.name ?? "");
+              const tests: TestResult[] = [];
+
+              if (Array.isArray(fileResult.assertionResults)) {
+                for (const assertion of fileResult.assertionResults) {
+                  tests.push({
+                    name: assertion.fullName ?? assertion.title ?? "unknown",
+                    status: assertion.status === "passed" ? "passed" : "failed",
+                    duration: assertion.duration ?? 0,
+                    failureMessage: assertion.failureMessages?.length
+                      ? assertion.failureMessages.join("\n")
+                      : undefined,
+                  });
+                }
+              }
+
+              const fileStatus = tests.some((t) => t.status === "failed")
+                ? "failed"
+                : "passed";
+              const fileDuration = tests.reduce((sum, t) => sum + t.duration, 0);
+
+              testFiles.push({
+                file: filePath,
+                status: fileStatus,
+                tests,
+                duration: fileDuration,
+              });
+            }
+          }
+
+          // Sort: failed files first, then by file path
+          testFiles.sort((a, b) => {
+            if (a.status !== b.status) return a.status === "failed" ? -1 : 1;
+            return a.file.localeCompare(b.file);
+          });
+
+          resolvePromise({ total, passed, failed, duration, timestamp: Date.now(), testFiles });
         } catch {
           // If JSON parsing fails, try to parse text output from stderr
           const text = stderr.toString() + stdout.toString();
@@ -55,6 +111,7 @@ function runTests(): Promise<TestHealthResult> {
             failed: totalFailed,
             duration,
             timestamp: Date.now(),
+            testFiles: [],
           });
         }
       }
@@ -62,10 +119,12 @@ function runTests(): Promise<TestHealthResult> {
   });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const forceRefresh = searchParams.get("refresh") === "true";
   const now = Date.now();
 
-  if (cachedResult && now - cacheTimestamp < CACHE_TTL_MS) {
+  if (!forceRefresh && cachedResult && now - cacheTimestamp < CACHE_TTL_MS) {
     return Response.json(cachedResult);
   }
 
