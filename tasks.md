@@ -363,7 +363,7 @@
 
 ## Phase 8 — UI/UX Improvements
 
-- [ ] **T070** — Rename project to App Builder and update sidebar header
+- [x] **T070** — Rename project to App Builder and update sidebar header
   - refs: D040
   - Update the project entity name from Dev Of Tomorrow to App Builder in the database. Update app-sidebar.tsx: change header from Of Tomorrow / Platform to App Builder Of Tomorrow with subtitle showing the project name fetched from settings/config (not hardcoded). Remove the Project and Tools section group labels from sidebar — the nav list is short enough without grouping.
 
