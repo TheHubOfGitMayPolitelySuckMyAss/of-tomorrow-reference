@@ -1,122 +1,57 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { createClient } from "@supabase/supabase-js";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Box,
-  Workflow,
-  Search,
-  TrendingUp,
-  Activity,
-  BarChart3,
-  Loader2,
-  FlaskConical,
   ListChecks,
+  Loader2,
+  Play,
+  ScrollText,
+  Lightbulb,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  Activity,
+  Percent,
+  HeartPulse,
 } from "lucide-react";
-import type {
-  DashboardData,
-  EntityCountByTemplate,
-  StatusCount,
-  Entity,
-  Process,
-  ProcessTemplate,
-  StockAndFlow,
-} from "./actions";
-import { fetchDashboardData, searchEntities } from "./actions";
-import type { EntityTemplate } from "@/lib/supabase";
+import type { DashboardData, LogEntry } from "./actions";
+import { fetchDashboardData } from "./actions";
 import { StatusBadge } from "@/components/status-badge";
-import { formatDateTime, formatRelativeTime } from "@/lib/format-utils";
 
-function StatusBar({ counts, total }: { counts: StatusCount[]; total: number }) {
-  if (total === 0) return <div className="text-sm text-muted-foreground">No data</div>;
-
-  const colors: Record<string, string> = {
-    active: "bg-green-500",
-    completed: "bg-green-600",
-    done: "bg-green-600",
-    pending: "bg-zinc-500",
-    draft: "bg-zinc-400",
-    in_progress: "bg-blue-500",
-    executing: "bg-blue-500",
-    hypothesis: "bg-yellow-500",
-    failed: "bg-red-500",
-    killed: "bg-red-400",
-  };
-
-  return (
-    <div className="space-y-2">
-      <div className="flex h-2 overflow-hidden rounded-full bg-muted">
-        {counts.map((c) => (
-          <div
-            key={c.status}
-            className={`${colors[c.status] ?? "bg-zinc-500"} transition-all`}
-            style={{ width: `${(c.count / total) * 100}%` }}
-            title={`${c.status}: ${c.count}`}
-          />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {counts.map((c) => (
-          <span key={c.status} className="text-xs text-muted-foreground">
-            <span className={`inline-block size-2 rounded-full mr-1 ${colors[c.status] ?? "bg-zinc-500"}`} />
-            {c.status.replace(/_/g, " ")}: {c.count}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-interface SearchResult {
-  id: string;
-  name: string;
-  short_id: string | null;
-  template_id: string;
-  status: string | null;
+function ResultBadge({ status }: { status: LogEntry["resultStatus"] }) {
+  switch (status) {
+    case "success":
+      return <Badge className="bg-green-600 hover:bg-green-700 text-white">success</Badge>;
+    case "failed":
+      return <Badge variant="destructive">failed</Badge>;
+    case "in_progress":
+      return <Badge variant="secondary">in progress</Badge>;
+    default:
+      return <Badge variant="outline">unknown</Badge>;
+  }
 }
 
 export function DashboardClient({
   initialData,
-  templates,
   supabaseUrl,
   supabaseKey,
   companyId,
 }: {
   initialData: DashboardData;
-  templates: EntityTemplate[];
   supabaseUrl: string;
   supabaseKey: string;
   companyId: string;
 }) {
   const [data, setData] = useState(initialData);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [logsLoading, setLogsLoading] = useState(true);
+  const [testHealth, setTestHealth] = useState<{ total: number; passed: number; failed: number } | null>(null);
   const [isPending, startTransition] = useTransition();
-
-  const templateMap = useMemo(() => {
-    const map = new Map<string, EntityTemplate>();
-    for (const t of templates) map.set(t.id, t);
-    return map;
-  }, [templates]);
-
-  const processTemplateMap = useMemo(() => {
-    const map = new Map<string, ProcessTemplate>();
-    for (const t of data.processTemplates) map.set(t.id, t);
-    return map;
-  }, [data.processTemplates]);
 
   const refreshData = useCallback(() => {
     startTransition(async () => {
@@ -124,12 +59,69 @@ export function DashboardClient({
         const fresh = await fetchDashboardData();
         setData(fresh);
       } catch {
-        // silently fail on refresh — stale data is better than no data
+        // stale data is better than no data
       }
     });
   }, []);
 
-  // Real-time subscriptions for entity and process changes
+  // Fetch recent logs from API
+  useEffect(() => {
+    async function fetchLogs() {
+      try {
+        const res = await fetch("/api/logs");
+        const json = await res.json();
+        const allLogs = json.logs ?? [];
+
+        // Flatten to individual log entries (most recent attempt per task), then take last 8
+        const entries: LogEntry[] = [];
+        for (const log of allLogs) {
+          if (log.attempts && log.attempts.length > 0) {
+            const lastAttempt = log.attempts[log.attempts.length - 1];
+            entries.push({
+              shortId: log.shortId,
+              slug: log.slug,
+              title: log.title,
+              approach: lastAttempt.approach,
+              result: lastAttempt.result,
+              resultStatus: lastAttempt.resultStatus,
+            });
+          }
+        }
+
+        // Sort by T-number descending (most recent first)
+        entries.sort((a, b) => {
+          const aNum = parseInt(a.shortId.replace("T", ""), 10);
+          const bNum = parseInt(b.shortId.replace("T", ""), 10);
+          return bNum - aNum;
+        });
+
+        setLogs(entries.slice(0, 8));
+      } catch {
+        setLogs([]);
+      } finally {
+        setLogsLoading(false);
+      }
+    }
+    fetchLogs();
+  }, []);
+
+  // Fetch test health
+  useEffect(() => {
+    async function fetchTestHealth() {
+      try {
+        const res = await fetch("/api/test-health");
+        if (res.ok) {
+          const json = await res.json();
+          setTestHealth({ total: json.total, passed: json.passed, failed: json.failed });
+        }
+      } catch {
+        // not available yet — T068 will create this endpoint
+      }
+    }
+    fetchTestHealth();
+  }, []);
+
+  // Real-time subscription for entity changes
   useEffect(() => {
     const client = createClient(supabaseUrl, supabaseKey);
     const channel = client
@@ -144,16 +136,6 @@ export function DashboardClient({
         },
         () => refreshData()
       )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "processes",
-          filter: `company_id=eq.${companyId}`,
-        },
-        () => refreshData()
-      )
       .subscribe();
 
     return () => {
@@ -161,193 +143,123 @@ export function DashboardClient({
     };
   }, [supabaseUrl, supabaseKey, companyId, refreshData]);
 
-  // Search with debounce
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      setSearching(true);
-      try {
-        const results = await searchEntities(searchQuery.trim());
-        setSearchResults(results);
-      } catch {
-        setSearchResults([]);
-      } finally {
-        setSearching(false);
-      }
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  const taskTotal = data.taskStatusCounts.reduce((sum, c) => sum + c.count, 0);
-  const experimentTotal = data.experimentStatusCounts.reduce((sum, c) => sum + c.count, 0);
+  const { taskCounts } = data;
+  const completionPct = taskCounts.total > 0
+    ? Math.round((taskCounts.completed / taskCounts.total) * 100)
+    : 0;
 
   return (
     <div className="space-y-6">
-      {/* Header + Search */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
-          <p className="mt-1 text-muted-foreground">
-            Overview of entities, processes, and system health.
-          </p>
-        </div>
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search entities..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9"
-          />
-          {searching && (
-            <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-          )}
-
-          {/* Search results dropdown */}
-          {searchQuery.trim() && searchResults.length > 0 && (
-            <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-80 overflow-y-auto rounded-md border bg-card shadow-lg">
-              {searchResults.map((r) => {
-                const template = templateMap.get(r.template_id);
-                return (
-                  <div
-                    key={r.id}
-                    className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm"
-                  >
-                    <span className="font-mono text-xs text-muted-foreground w-12 shrink-0">
-                      {r.short_id ?? "—"}
-                    </span>
-                    <span className="truncate font-medium">{r.name}</span>
-                    {template && (
-                      <span
-                        className="text-xs shrink-0"
-                        style={template.color ? { color: template.color } : undefined}
-                      >
-                        {template.name}
-                      </span>
-                    )}
-                    <span className="ml-auto shrink-0">
-                      <StatusBadge status={r.status} />
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {searchQuery.trim() && !searching && searchResults.length === 0 && (
-            <div className="absolute top-full left-0 right-0 z-50 mt-1 rounded-md border bg-card p-3 shadow-lg">
-              <p className="text-sm text-muted-foreground">No results found.</p>
-            </div>
-          )}
-        </div>
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold">Dashboard</h1>
+        <p className="mt-1 text-muted-foreground">
+          Task progress and build activity overview.
+        </p>
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-2">
-              <Box className="size-4" />
-              Total Entities
+              <ListChecks className="size-4" />
+              Total Tasks
             </CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{data.totalEntities.toLocaleString()}</CardTitle>
+            <CardTitle className="text-3xl tabular-nums">{taskCounts.total}</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {data.entityCountsByTemplate.length} template {data.entityCountsByTemplate.length === 1 ? "type" : "types"} in use
-            </p>
-          </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-2">
-              <Workflow className="size-4" />
-              Active Processes
+              <Activity className="size-4" />
+              In Progress
             </CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{data.activeProcesses.length}</CardTitle>
+            <CardTitle className="text-3xl tabular-nums">{taskCounts.in_progress}</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {data.processTemplates.length} workflow {data.processTemplates.length === 1 ? "template" : "templates"}
-            </p>
-          </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-2">
-              <TrendingUp className="size-4" />
-              Predictions
+              <XCircle className="size-4" />
+              Failed
+            </CardDescription>
+            <CardTitle className="text-3xl tabular-nums text-destructive">{taskCounts.failed}</CardTitle>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center gap-2">
+              <CheckCircle2 className="size-4" />
+              Completed
+            </CardDescription>
+            <CardTitle className="text-3xl tabular-nums">{taskCounts.completed}</CardTitle>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center gap-2">
+              <Percent className="size-4" />
+              Completion
+            </CardDescription>
+            <CardTitle className="text-3xl tabular-nums">{completionPct}%</CardTitle>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center gap-2">
+              <HeartPulse className="size-4" />
+              Test Health
             </CardDescription>
             <CardTitle className="text-3xl tabular-nums">
-              {data.predictionStats.totalWithResult}
-              <span className="text-base font-normal text-muted-foreground">
-                {" "}/ {data.predictionStats.totalWithPrediction}
-              </span>
+              {testHealth
+                ? testHealth.failed > 0
+                  ? <span className="text-destructive">{testHealth.passed}/{testHealth.total}</span>
+                  : <span className="text-green-500">{testHealth.passed}/{testHealth.total}</span>
+                : <span className="text-muted-foreground text-lg">—</span>
+              }
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {data.predictionStats.totalWithPrediction > 0
-                ? `${Math.round((data.predictionStats.totalWithResult / data.predictionStats.totalWithPrediction) * 100)}% resolved`
-                : "No predictions yet"}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <BarChart3 className="size-4" />
-              Stocks Tracked
-            </CardDescription>
-            <CardTitle className="text-3xl tabular-nums">
-              {new Set(data.stocksOverview.map((s) => s.stock_name)).size}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {data.stocksOverview.length} observation{data.stocksOverview.length === 1 ? "" : "s"}
-            </p>
-          </CardContent>
         </Card>
       </div>
 
-      {/* Entity type breakdown + status breakdowns */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Entity types card */}
-        <Card className="lg:col-span-1">
+      {/* Two-column: Recent Activity + Decisions Needing Attention */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Recent Activity */}
+        <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Box className="size-4" />
-              Entities by Type
+              <ScrollText className="size-4" />
+              Recent Activity
             </CardTitle>
+            <CardDescription>Latest build log entries</CardDescription>
           </CardHeader>
           <CardContent>
-            {data.entityCountsByTemplate.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No entities yet.</p>
+            {logsLoading ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" />
+                Loading logs...
+              </div>
+            ) : logs.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No build logs yet.</p>
             ) : (
-              <div className="space-y-3">
-                {data.entityCountsByTemplate.map((item) => (
+              <div className="space-y-2">
+                {logs.map((log) => (
                   <div
-                    key={item.templateId}
-                    className="flex w-full items-center justify-between gap-2 text-left -mx-2 px-2 py-1 rounded"
+                    key={log.shortId}
+                    className="flex items-start gap-3 rounded px-2 py-1.5 -mx-2 text-sm"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="size-2 rounded-full shrink-0"
-                        style={{ backgroundColor: item.templateColor ?? "#71717a" }}
-                      />
-                      <span className="text-sm truncate">{item.templateName}</span>
-                    </div>
-                    <span className="text-sm tabular-nums text-muted-foreground shrink-0">
-                      {item.count}
+                    <ResultBadge status={log.resultStatus} />
+                    <span className="font-mono text-xs text-muted-foreground shrink-0 mt-0.5">
+                      {log.shortId}
+                    </span>
+                    <span className="text-muted-foreground truncate flex-1 mt-0.5">
+                      {log.approach || log.title || log.slug}
                     </span>
                   </div>
                 ))}
@@ -356,164 +268,75 @@ export function DashboardClient({
           </CardContent>
         </Card>
 
-        {/* Task status */}
+        {/* Decisions Needing Attention */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <ListChecks className="size-4" />
-              Tasks
+              <AlertTriangle className="size-4" />
+              Decisions Needing Attention
             </CardTitle>
-            <CardDescription>{taskTotal} total</CardDescription>
+            <CardDescription>Challenged or A/B testing decisions</CardDescription>
           </CardHeader>
           <CardContent>
-            <StatusBar counts={data.taskStatusCounts} total={taskTotal} />
-          </CardContent>
-        </Card>
-
-        {/* Experiment status */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <FlaskConical className="size-4" />
-              Experiments
-            </CardTitle>
-            <CardDescription>{experimentTotal} total</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <StatusBar counts={data.experimentStatusCounts} total={experimentTotal} />
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Active processes + Recent activity */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Active processes */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Workflow className="size-4" />
-              Active Processes
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {data.activeProcesses.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No active processes.</p>
+            {data.decisionsNeedingAttention.length === 0 ? (
+              <p className="text-sm text-muted-foreground">All decisions are healthy.</p>
             ) : (
-              <div className="rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead className="w-[100px]">Status</TableHead>
-                      <TableHead className="w-[80px] text-right">Progress</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.activeProcesses.map((proc) => {
-                      const template = processTemplateMap.get(proc.template_id);
-                      return (
-                        <TableRow
-                          key={proc.id}
-                        >
-                          <TableCell>
-                            <div className="font-medium text-sm">{proc.name}</div>
-                            {template && (
-                              <div className="text-xs text-muted-foreground">{template.name}</div>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <StatusBadge status={proc.status} />
-                          </TableCell>
-                          <TableCell className="text-right text-sm tabular-nums">
-                            {proc.completion_pct != null ? `${Math.round(proc.completion_pct)}%` : "—"}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Recent activity */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Activity className="size-4" />
-              Recent Activity
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {data.recentEntities.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No recent activity.</p>
-            ) : (
-              <div className="space-y-1">
-                {data.recentEntities.map((entity) => {
-                  const template = templateMap.get(entity.template_id);
-                  return (
-                    <div
-                      key={entity.id}
-                      className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm -mx-2"
-                    >
-                      <span
-                        className="size-2 rounded-full shrink-0"
-                        style={{ backgroundColor: template?.color ?? "#71717a" }}
-                      />
-                      <span className="truncate font-medium flex-1">{entity.name}</span>
-                      <StatusBadge status={entity.status} />
-                      <span className="text-xs text-muted-foreground shrink-0 w-14 text-right">
-                        {formatRelativeTime(entity.updated_at)}
-                      </span>
-                    </div>
-                  );
-                })}
+              <div className="space-y-2">
+                {data.decisionsNeedingAttention.map((d) => (
+                  <Link
+                    key={d.id}
+                    href={`/decisions/${d.id}`}
+                    className="flex items-start gap-3 rounded px-2 py-1.5 -mx-2 text-sm hover:bg-muted/50 transition-colors"
+                  >
+                    <StatusBadge status={d.status} />
+                    <span className="font-mono text-xs text-muted-foreground shrink-0 mt-0.5">
+                      {d.shortId}
+                    </span>
+                    <span className="truncate flex-1 mt-0.5">
+                      {d.statement || d.name}
+                    </span>
+                  </Link>
+                ))}
               </div>
             )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Stocks overview */}
-      {data.stocksOverview.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <BarChart3 className="size-4" />
-              Stocks Overview
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Stock</TableHead>
-                    <TableHead className="w-[120px] text-right">Level</TableHead>
-                    <TableHead className="w-[80px]">Unit</TableHead>
-                    <TableHead className="w-[140px]">Observed</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.stocksOverview.map((stock) => (
-                    <TableRow key={stock.id}>
-                      <TableCell className="font-medium">{stock.stock_name}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {stock.level != null ? stock.level.toLocaleString() : "—"}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{stock.unit ?? "—"}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {formatDateTime(stock.created_at)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {/* Quick Actions */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Quick Actions</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild>
+              <Link href="/build">
+                <Play className="size-4 mr-2" />
+                Start Build
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/tasks">
+                <ListChecks className="size-4 mr-2" />
+                View Tasks
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/decisions">
+                <Lightbulb className="size-4 mr-2" />
+                View Decisions
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/logs">
+                <ScrollText className="size-4 mr-2" />
+                View Logs
+              </Link>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Loading indicator */}
       {isPending && (

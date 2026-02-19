@@ -1,206 +1,104 @@
 "use server";
 
 import { getConfig } from "@/lib/config";
-import { getSupabaseClient, listEntityTemplates, projectId } from "@/lib/supabase";
-import type { EntityTemplate } from "@/lib/supabase";
+import { getSupabaseClient, projectId } from "@/lib/supabase";
 import type { Tables } from "@/lib/database.types";
 
 export type Entity = Tables<"entities">;
-export type Process = Tables<"processes">;
-export type ProcessTemplate = Tables<"process_templates">;
-export type StockAndFlow = Tables<"stocks_and_flows">;
 
-export interface EntityCountByTemplate {
-  templateId: string;
-  templateName: string;
-  templateSlug: string;
-  templateColor: string | null;
-  templateIcon: string | null;
-  count: number;
+const TASK_TEMPLATE_ID = "tmpl_task";
+const DECISION_TEMPLATE_ID = "tmpl_decision";
+
+export interface TaskStatusCounts {
+  total: number;
+  in_progress: number;
+  failed: number;
+  completed: number;
 }
 
-export interface StatusCount {
+export interface LogEntry {
+  shortId: string;
+  slug: string;
+  title: string;
+  approach: string;
+  result: string;
+  resultStatus: "success" | "failed" | "in_progress" | "unknown";
+}
+
+export interface DecisionAttention {
+  id: string;
+  shortId: string;
+  name: string;
+  statement: string | null;
   status: string;
-  count: number;
 }
 
 export interface DashboardData {
-  entityCountsByTemplate: EntityCountByTemplate[];
-  totalEntities: number;
-  activeProcesses: Process[];
-  processTemplates: ProcessTemplate[];
-  recentEntities: Entity[];
-  stocksOverview: StockAndFlow[];
-  predictionStats: {
-    totalWithPrediction: number;
-    totalWithResult: number;
-  };
-  taskStatusCounts: StatusCount[];
-  experimentStatusCounts: StatusCount[];
+  taskCounts: TaskStatusCounts;
+  recentLogs: LogEntry[];
+  decisionsNeedingAttention: DecisionAttention[];
 }
 
 export async function fetchDashboardData(): Promise<DashboardData> {
   const client = getSupabaseClient();
-  const cid = getConfig().company_id;
   const pid = projectId();
 
-  const templates = await listEntityTemplates();
-  const templateMap = new Map<string, EntityTemplate>();
-  for (const t of templates) templateMap.set(t.id, t);
-
-  // Fetch counts per template using individual count queries
-  const entityCountsByTemplate: EntityCountByTemplate[] = [];
-  let totalEntities = 0;
-
-  const countPromises = templates.map(async (t) => {
-    const { count, error } = await client
+  // Task status counts
+  const statuses = ["in_progress", "failed", "completed", "done"] as const;
+  const countPromises = statuses.map(async (status) => {
+    const { count } = await client
       .from("project_entities")
       .select("*", { count: "exact", head: true })
       .eq("project_id", pid)
-      .eq("template_id", t.id);
-
-    if (error) return null;
-    return { template: t, count: count ?? 0 };
+      .eq("template_id", TASK_TEMPLATE_ID)
+      .eq("status", status);
+    return { status, count: count ?? 0 };
   });
 
-  const countResults = await Promise.all(countPromises);
-  for (const r of countResults) {
-    if (!r) continue;
-    totalEntities += r.count;
-    if (r.count > 0) {
-      entityCountsByTemplate.push({
-        templateId: r.template.id,
-        templateName: r.template.name,
-        templateSlug: r.template.slug,
-        templateColor: r.template.color,
-        templateIcon: r.template.icon,
-        count: r.count,
-      });
-    }
-  }
-
-  entityCountsByTemplate.sort((a, b) => b.count - a.count);
-
-  // Active processes
-  const { data: activeProcesses } = await client
-    .from("processes")
-    .select()
-    .eq("company_id", cid)
-    .in("status", ["active", "in_progress", "pending"])
-    .order("updated_at", { ascending: false })
-    .limit(10);
-
-  // Process templates
-  const { data: processTemplates } = await client
-    .from("process_templates")
-    .select()
-    .eq("company_id", cid)
-    .order("name");
-
-  // Recent entities (last 10 created)
-  const { data: recentEntitiesRaw } = await client
-    .from("project_entities")
-    .select()
-    .eq("project_id", pid)
-    .order("updated_at", { ascending: false })
-    .limit(10);
-  const recentEntities = (recentEntitiesRaw ?? []) as unknown as Entity[];
-
-  // Stocks overview - most recent per stock_name
-  const { data: stocks } = await client
-    .from("stocks_and_flows")
-    .select()
-    .eq("company_id", cid)
-    .order("created_at", { ascending: false })
-    .limit(20);
-
-  // Prediction accuracy: entities with both prediction and result
-  const { count: withPrediction } = await client
+  const { count: totalTasks } = await client
     .from("project_entities")
     .select("*", { count: "exact", head: true })
     .eq("project_id", pid)
-    .not("prediction", "is", null);
+    .eq("template_id", TASK_TEMPLATE_ID);
 
-  const { count: withResult } = await client
+  const statusResults = await Promise.all(countPromises);
+  const statusMap = Object.fromEntries(statusResults.map((r) => [r.status, r.count]));
+
+  const taskCounts: TaskStatusCounts = {
+    total: totalTasks ?? 0,
+    in_progress: statusMap["in_progress"] ?? 0,
+    failed: statusMap["failed"] ?? 0,
+    completed: (statusMap["completed"] ?? 0) + (statusMap["done"] ?? 0),
+  };
+
+  // Decisions needing attention: challenged or ab_testing
+  const { data: attentionDecisions } = await client
     .from("project_entities")
-    .select("*", { count: "exact", head: true })
+    .select("id, short_id, name, attributes, status")
     .eq("project_id", pid)
-    .not("prediction", "is", null)
-    .not("result", "is", null);
+    .eq("template_id", DECISION_TEMPLATE_ID)
+    .in("status", ["challenged", "ab_testing"])
+    .order("updated_at", { ascending: false })
+    .limit(10);
 
-  // Task status breakdown (find task template)
-  const taskTemplate = templates.find((t) => t.slug === "task");
-  const taskStatusCounts: StatusCount[] = [];
-  if (taskTemplate) {
-    const statuses = ["pending", "active", "in_progress", "completed", "done", "failed", "killed"];
-    const statusPromises = statuses.map(async (status) => {
-      const { count } = await client
-        .from("project_entities")
-        .select("*", { count: "exact", head: true })
-        .eq("project_id", pid)
-        .eq("template_id", taskTemplate.id)
-        .eq("status", status);
-      return { status, count: count ?? 0 };
+  const decisionsNeedingAttention: DecisionAttention[] = (attentionDecisions ?? [])
+    .filter((d): d is typeof d & { id: string; name: string } => d.id != null && d.name != null)
+    .map((d) => {
+      const attrs = d.attributes as Record<string, unknown> | null;
+      return {
+        id: d.id,
+        shortId: d.short_id ?? "",
+        name: d.name,
+        statement: (attrs?.statement as string) ?? null,
+        status: d.status ?? "",
+      };
     });
-    const statusResults = await Promise.all(statusPromises);
-    for (const r of statusResults) {
-      if (r.count > 0) taskStatusCounts.push(r);
-    }
-  }
-
-  // Experiment status breakdown (find experiment template)
-  const experimentTemplate = templates.find((t) => t.slug === "experiment");
-  const experimentStatusCounts: StatusCount[] = [];
-  if (experimentTemplate) {
-    const statuses = ["draft", "hypothesis", "active", "executing", "completed", "killed"];
-    const statusPromises = statuses.map(async (status) => {
-      const { count } = await client
-        .from("project_entities")
-        .select("*", { count: "exact", head: true })
-        .eq("project_id", pid)
-        .eq("template_id", experimentTemplate.id)
-        .eq("status", status);
-      return { status, count: count ?? 0 };
-    });
-    const statusResults = await Promise.all(statusPromises);
-    for (const r of statusResults) {
-      if (r.count > 0) experimentStatusCounts.push(r);
-    }
-  }
 
   return {
-    entityCountsByTemplate,
-    totalEntities,
-    activeProcesses: activeProcesses ?? [],
-    processTemplates: processTemplates ?? [],
-    recentEntities,
-    stocksOverview: stocks ?? [],
-    predictionStats: {
-      totalWithPrediction: withPrediction ?? 0,
-      totalWithResult: withResult ?? 0,
-    },
-    taskStatusCounts,
-    experimentStatusCounts,
+    taskCounts,
+    recentLogs: [], // Populated client-side from /api/logs
+    decisionsNeedingAttention,
   };
-}
-
-export async function searchEntities(
-  query: string
-): Promise<Array<{ id: string; name: string; short_id: string | null; template_id: string; status: string | null }>> {
-  const client = getSupabaseClient();
-  const pid = projectId();
-
-  // Text search: match name or short_id
-  const { data, error } = await client
-    .from("project_entities")
-    .select("id, name, short_id, template_id, status")
-    .eq("project_id", pid)
-    .or(`name.ilike.%${query}%,short_id.ilike.%${query}%`)
-    .order("updated_at", { ascending: false })
-    .limit(20);
-
-  if (error) throw new Error(`searchEntities failed: ${error.message}`);
-  return (data ?? []) as Array<{ id: string; name: string; short_id: string | null; template_id: string; status: string | null }>;
 }
 
 export async function getSupabaseConfig(): Promise<{
