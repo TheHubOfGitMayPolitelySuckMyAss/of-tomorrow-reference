@@ -5,6 +5,12 @@ import { createClient } from "@supabase/supabase-js";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -48,17 +54,25 @@ function PriorityBadge({ priority }: { priority: string | null }) {
 function DepBadges({ deps }: { deps: TaskWithDeps["deps"] }) {
   if (deps.length === 0) return <span className="text-xs text-muted-foreground">—</span>;
   return (
-    <div className="flex flex-wrap gap-1">
-      {deps.map((dep) => (
-        <Badge
-          key={dep.id}
-          variant={dep.status === "completed" ? "default" : "outline"}
-          className="text-xs font-mono"
-        >
-          {dep.short_id}
-        </Badge>
-      ))}
-    </div>
+    <TooltipProvider>
+      <div className="flex flex-wrap gap-1">
+        {deps.map((dep) => (
+          <Tooltip key={dep.id}>
+            <TooltipTrigger asChild>
+              <Badge
+                variant={dep.status === "completed" ? "default" : "outline"}
+                className="text-xs font-mono"
+              >
+                {dep.short_id}
+              </Badge>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <p>{dep.short_id}: {dep.name}</p>
+            </TooltipContent>
+          </Tooltip>
+        ))}
+      </div>
+    </TooltipProvider>
   );
 }
 
@@ -260,7 +274,7 @@ export function TasksClient({
                 return (
                   <TableRow
                     key={t.id}
-                    className="cursor-pointer"
+                    className="cursor-pointer hover:bg-muted"
                     onClick={() => { setModalTaskId(t.id); setModalOpen(true); }}
                   >
                     <TableCell className="font-mono text-xs text-muted-foreground">
