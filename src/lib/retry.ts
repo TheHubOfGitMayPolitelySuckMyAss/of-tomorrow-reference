@@ -38,7 +38,7 @@ export function isRetryableError(error: unknown): boolean {
  * Only retries on network errors — application errors throw immediately.
  */
 export async function withRetry<T>(
-  fn: () => Promise<T>,
+  fn: () => PromiseLike<T>,
   options?: Partial<RetryOptions>,
 ): Promise<T> {
   const opts = { ...DEFAULT_OPTIONS, ...options };
