@@ -31,7 +31,14 @@ import {
 
 function StatusBadge({ ok, label }: { ok: boolean; label?: string }) {
   return (
-    <Badge variant={ok ? "default" : "destructive"} className="gap-1">
+    <Badge
+      variant={ok ? "outline" : "destructive"}
+      className={
+        ok
+          ? "gap-1 border-green-500/30 bg-green-500/10 text-green-400"
+          : "gap-1"
+      }
+    >
       {ok ? (
         <CheckCircle2 className="size-3" />
       ) : (
@@ -69,6 +76,9 @@ export function SettingsClient({
   const [connectionResult, setConnectionResult] =
     useState<ConnectionTestResult | null>(null);
   const [testing, setTesting] = useState(false);
+  const [testFeedback, setTestFeedback] = useState<"success" | "error" | null>(
+    null
+  );
   const [syncHealth, setSyncHealth] = useState<SyncHealth | null>(
     initialSyncHealth
   );
@@ -76,9 +86,12 @@ export function SettingsClient({
 
   async function handleTestConnection() {
     setTesting(true);
+    setTestFeedback(null);
     try {
       const result = await testConnection();
       setConnectionResult(result);
+      setTestFeedback(result.ok ? "success" : "error");
+      setTimeout(() => setTestFeedback(null), 3000);
     } finally {
       setTesting(false);
     }
@@ -215,14 +228,30 @@ export function SettingsClient({
               disabled={testing || !initialConfig.valid}
               variant="outline"
               size="sm"
-              className="w-full"
+              className={
+                testFeedback === "success"
+                  ? "w-full border-green-500/30 bg-green-500/10 text-green-400"
+                  : testFeedback === "error"
+                    ? "w-full border-destructive/30 bg-destructive/10 text-destructive"
+                    : "w-full"
+              }
             >
               {testing ? (
                 <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : testFeedback === "success" ? (
+                <CheckCircle2 className="mr-2 size-4" />
+              ) : testFeedback === "error" ? (
+                <XCircle className="mr-2 size-4" />
               ) : (
-                <RefreshCw className="mr-2 size-4" />
+                <Database className="mr-2 size-4" />
               )}
-              Test Connection
+              {testing
+                ? "Testing..."
+                : testFeedback === "success"
+                  ? "Connected"
+                  : testFeedback === "error"
+                    ? "Connection Failed"
+                    : "Test Connection"}
             </Button>
           </CardContent>
         </Card>
@@ -257,7 +286,7 @@ export function SettingsClient({
           <CardContent className="space-y-3">
             {syncHealth ? (
               <>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
                   <div className="space-y-1">
                     <Label className="text-muted-foreground text-xs">
                       tasks.md
