@@ -391,7 +391,7 @@
   - deps: T073
   - Fix the task list table sort order to start at T001 and sort ascending by short_id numeric value (not string sort — T002 before T010). Add two buttons in the upper-right area: Add Task opens a modal form with fields for title, instructions, phase, priority, dependencies (multi-select from existing tasks), decision references (multi-select from existing decisions). Bulk Add opens a modal with a textarea accepting the tasks.md markdown format (checkbox + bold short_id + title, indented refs/deps/instructions). On textarea change, parse the markdown, display a validation preview showing parsed tasks with any errors highlighted (missing fields, invalid refs, duplicate IDs). Require confirm button click to save. On save, create task entities in database with contains edges from project, depends_on edges, serves/constrains edges.
 
-- [ ] **T076** — Decisions page: add columns, add decision creation modals
+- [x] **T076** — Decisions page: add columns, add decision creation modals
   - refs: D043, D026
   - deps: T073
   - Add two columns to the decisions list table: Status (with colored badge) and Tasks (count of constrained tasks, clickable to filter). Add two buttons in the upper-right area: Add Decision opens a modal form with fields for statement, rationale, success_criteria, status. Bulk Add opens a modal with a textarea accepting the decisions.md markdown format (### short_id — statement, **Rationale:** text). On textarea change, parse the markdown, display a validation preview showing parsed decisions with any errors highlighted. Require confirm button click to save. On save, create decision entities in database with contains edges from project.
