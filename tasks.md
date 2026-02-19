@@ -415,7 +415,7 @@
   - deps: T073, T075, T076, T077
   - Add visible hover states to all clickable table rows in Tasks, Decisions, and Build History (subtle background highlight + pointer cursor). Add tooltips to dependency badge chips on the Tasks list — hover shows the dependency task title without needing to click through. Render markdown properly in build history content across all views (task modals, build history panel) — currently raw asterisks show instead of bold text. Use a lightweight markdown renderer (e.g., react-markdown or a simple regex-based formatter for bold/lists only).
 
-- [ ] **T081** — Verify navigation, modals, and responsive behavior
+- [x] **T081** — Verify navigation, modals, and responsive behavior
   - deps: T074, T075, T076, T077, T078, T079, T080
   - End-to-end verification: (1) All dashboard cards link to correct pages with correct filters. (2) Task and decision modals open/close with Escape, cross-links work within modals (task to decision to task navigation). (3) Sync status indicator shows correct state and refreshes on click. (4) Add Task/Decision and Bulk Add modals parse, validate, and save correctly. (5) Build History panel shows accurate data from .build-history/ directory. (6) Tests page loads and displays results. (7) Responsive behavior: test at 1440px and 1280px — six dashboard cards should wrap gracefully if needed, modals should be properly sized. (8) Run npm test and npm run build to confirm no regressions.
 
