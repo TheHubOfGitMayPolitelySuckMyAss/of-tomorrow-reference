@@ -371,7 +371,7 @@
   - refs: D041
   - Fully replace the logs concept with build history. Rename the .logs/ directory to .build-history/ on disk. Rename functions: logsDir() to buildHistoryDir(), logPath() to buildHistoryPath() in src/lib/paths.ts. Find and update ALL references to .logs/ across the entire codebase — there are 19+ references across 9 files including: src/lib/paths.ts and paths.test.ts, src/watcher.ts (6 refs including hardcoded git add .logs/ commands), src/watcher.test.ts (3 refs in test data/assertions), src/sync/push.ts, src/sync/pull.ts, src/loop.ts (including the agent spawn prompt at line 368 that tells agents to create files in .logs/), src/app/settings/settings-client.tsx (UI label), and AGENTS.md (3 refs in docs). Update file naming pattern from .logs/T{number}-{slug}.md to .build-history/T{number}-{slug}.md. Run npm test and npm run build to verify no broken references.
 
-- [ ] **T072** — Remove Graph, Chat, and Logs pages and update nav
+- [x] **T072** — Remove Graph, Chat, and Logs pages and update nav
   - refs: D042, D038
   - deps: T071
   - Delete src/app/graph/ (entire directory), src/app/chat/ (entire directory), src/app/logs/ (entire directory — the page route only). Preserve any API routes under src/app/api/ that serve build history data (e.g., src/app/api/logs/) — these are consumed by the dashboard and task detail views. Remove Graph, Chat, and Logs nav items from app-sidebar.tsx. Move Settings to appear after Build in the sidebar nav. Remove any imports or references to deleted pages. Uninstall @xyflow/react and related graph dependencies if no longer used elsewhere. Run npm run build to verify no broken imports.
