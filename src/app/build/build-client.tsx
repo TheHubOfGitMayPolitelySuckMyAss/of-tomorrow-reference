@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { type TaskBuildLog, fetchBuildHistory } from "./actions";
+import { SimpleMarkdown } from "@/components/simple-markdown";
 
 interface BuildClientProps {
   initialLogs: TaskBuildLog[];
@@ -454,9 +455,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                                 <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                                   Approach
                                 </span>
-                                <p className="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed">
-                                  {attempt.approach}
-                                </p>
+                                <SimpleMarkdown content={attempt.approach} className="mt-0.5 text-xs" />
                               </div>
                             )}
                             {attempt.result && (
@@ -464,9 +463,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                                 <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                                   Result
                                 </span>
-                                <p className="mt-0.5 text-xs">
-                                  {attempt.result}
-                                </p>
+                                <SimpleMarkdown content={attempt.result} className="mt-0.5 text-xs" />
                               </div>
                             )}
                             {attempt.details && (
@@ -474,9 +471,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                                 <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                                   Details
                                 </span>
-                                <p className="mt-0.5 whitespace-pre-wrap text-xs text-muted-foreground leading-relaxed">
-                                  {attempt.details}
-                                </p>
+                                <SimpleMarkdown content={attempt.details} className="mt-0.5 text-xs text-muted-foreground" />
                               </div>
                             )}
                           </div>

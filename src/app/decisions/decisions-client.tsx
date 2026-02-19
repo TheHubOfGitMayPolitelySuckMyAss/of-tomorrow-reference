@@ -201,7 +201,7 @@ export function DecisionsClient({
                 return (
                   <TableRow
                     key={d.id}
-                    className="cursor-pointer"
+                    className="cursor-pointer hover:bg-muted"
                     onClick={() => { setModalDecisionId(d.id); setModalOpen(true); }}
                   >
                     <TableCell className="font-mono text-xs text-muted-foreground">

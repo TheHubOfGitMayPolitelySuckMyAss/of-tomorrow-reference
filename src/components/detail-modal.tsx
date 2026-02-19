@@ -30,6 +30,7 @@ import {
   type DecisionDetailData,
   type FeedbackEntry,
 } from "@/app/decisions/actions";
+import { SimpleMarkdown } from "@/components/simple-markdown";
 
 // --- Shared sub-components ---
 
@@ -191,9 +192,7 @@ function TaskDetailContent({
                       <span className="text-xs font-medium text-muted-foreground">
                         Approach
                       </span>
-                      <p className="mt-0.5 whitespace-pre-wrap text-sm">
-                        {attempt.approach}
-                      </p>
+                      <SimpleMarkdown content={attempt.approach} className="mt-0.5 text-sm" />
                     </div>
                   )}
                   {attempt.result && (
@@ -201,7 +200,7 @@ function TaskDetailContent({
                       <span className="text-xs font-medium text-muted-foreground">
                         Result
                       </span>
-                      <p className="mt-0.5 text-sm">{attempt.result}</p>
+                      <SimpleMarkdown content={attempt.result} className="mt-0.5 text-sm" />
                     </div>
                   )}
                   {attempt.details && (
@@ -209,9 +208,7 @@ function TaskDetailContent({
                       <span className="text-xs font-medium text-muted-foreground">
                         Details
                       </span>
-                      <p className="mt-0.5 whitespace-pre-wrap text-sm text-muted-foreground">
-                        {attempt.details}
-                      </p>
+                      <SimpleMarkdown content={attempt.details} className="mt-0.5 text-sm text-muted-foreground" />
                     </div>
                   )}
                 </div>
