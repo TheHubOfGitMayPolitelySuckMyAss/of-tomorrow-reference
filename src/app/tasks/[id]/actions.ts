@@ -10,7 +10,7 @@ import {
   type Entity,
   type Edge,
 } from "@/lib/supabase";
-import { logsDir } from "@/lib/paths";
+import { buildHistoryDir } from "@/lib/paths";
 
 const DEPENDS_ON_TEMPLATE_ID = "etmpl_depends_on";
 const CONSTRAINS_TEMPLATE_ID = "etmpl_constrains";
@@ -71,7 +71,7 @@ function parseResultStatus(
 
 function parseLogFile(shortId: string): LogAttempt[] {
   try {
-    const dir = logsDir();
+    const dir = buildHistoryDir();
     if (!existsSync(dir)) return [];
 
     const files = readdirSync(dir).filter((f) =>

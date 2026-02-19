@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, existsSync } from "fs";
 import { getSupabaseClient } from "../lib/supabase";
 import { getConfig } from "../lib/config";
-import { logsDir, projectPath } from "../lib/paths";
+import { buildHistoryDir, projectPath } from "../lib/paths";
 import { upsertEntityEmbedding } from "../lib/embeddings";
 import { withRetry } from "../lib/retry";
 import { parseResult } from "../lib/log-parser";
@@ -30,7 +30,7 @@ interface LogParseResult {
 }
 
 /**
- * Push-sync: read .logs/ files, parse results, update entity status in DB.
+ * Push-sync: read .build-history/ files, parse results, update entity status in DB.
  * D023: Log files are the sole completion signal.
  */
 export async function pushSync(): Promise<void> {
@@ -65,9 +65,9 @@ async function pushSyncInternal(): Promise<void> {
   );
 
   // Read all log files
-  const logsDirPath = logsDir();
+  const logsDirPath = buildHistoryDir();
   if (!existsSync(logsDirPath)) {
-    console.log("[push-sync] No .logs/ directory found.");
+    console.log("[push-sync] No .build-history/ directory found.");
     return;
   }
 

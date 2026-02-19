@@ -53,7 +53,7 @@ parent-project/
 │   └── package.json
 ├── decisions.md              # Generated from DB by pull-sync (READ-ONLY)
 ├── tasks.md                  # Generated from DB by pull-sync (READ-ONLY)
-├── .logs/                    # Build logs (synced to DB by push-sync)
+├── .build-history/           # Build history (synced to DB by push-sync)
 └── worktrees/                # .gitignored, parallel dev branches
 ```
 
@@ -63,7 +63,7 @@ parent-project/
 
 - `decisions.md` — **Read-only cache** generated from DB by pull-sync. Architectural constraints.
 - `tasks.md` — **Read-only cache** generated from DB by pull-sync. Work queue with deps. Regenerated each iteration. Never use checkbox state as a signal.
-- `.logs/T{number}-{slug}.md` — **Source of truth** for attempt history. Only evidence that work happened. Push-sync reads these to update the DB.
+- `.build-history/T{number}-{slug}.md` — **Source of truth** for attempt history. Only evidence that work happened. Push-sync reads these to update the DB.
 
 ## Critical: Data Flow Rules
 
@@ -90,7 +90,7 @@ The spawner has already created a worktree for your task. You are running inside
 
 **IMPORTANT:** Log files are created inside the worktree, not on main. This prevents merge conflicts when multiple tasks run in parallel.
 
-Inside the worktree, create or update `.logs/T{number}-{slug}.md`:
+Inside the worktree, create or update `.build-history/T{number}-{slug}.md`:
 ```markdown
 # T{number} — {title}
 

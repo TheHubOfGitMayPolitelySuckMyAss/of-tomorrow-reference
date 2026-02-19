@@ -73,14 +73,14 @@ export function tasksPath(): string {
   return projectPath("tasks.md");
 }
 
-/** Path to the .logs directory. */
-export function logsDir(): string {
-  return projectPath(".logs");
+/** Path to the .build-history directory. */
+export function buildHistoryDir(): string {
+  return projectPath(".build-history");
 }
 
-/** Path to a specific log file. */
-export function logPath(taskId: string, slug: string): string {
-  return projectPath(".logs", `${taskId}-${slug}.md`);
+/** Path to a specific build history file. */
+export function buildHistoryPath(taskId: string, slug: string): string {
+  return projectPath(".build-history", `${taskId}-${slug}.md`);
 }
 
 /** Path to the worktrees directory. */

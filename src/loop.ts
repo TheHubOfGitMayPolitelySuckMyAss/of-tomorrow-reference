@@ -2,7 +2,7 @@ import { readFileSync, existsSync, readdirSync, statSync, symlinkSync, lstatSync
 import { execSync, spawn, ChildProcess } from "child_process";
 import { resolve } from "path";
 import { pullSync } from "./sync/pull";
-import { tasksPath, worktreesDir, projectPath, logsDir } from "./lib/paths";
+import { tasksPath, worktreesDir, projectPath, buildHistoryDir } from "./lib/paths";
 import { claimTask } from "./lib/supabase";
 import { WORKTREE_SYMLINK_EXCLUDES } from "./watcher";
 
@@ -144,7 +144,7 @@ export function countLogAttempts(logContent: string): number {
 }
 
 /**
- * Find the log file for a given task short_id in the .logs/ directory.
+ * Find the log file for a given task short_id in the .build-history/ directory.
  * Returns the full path if found, null otherwise.
  */
 export function findLogFile(logsDirPath: string, shortId: string): string | null {
@@ -282,7 +282,7 @@ async function spawnAgent(task: TaskEntry, model: string): Promise<boolean> {
   const shortId = task.shortId;
 
   // --- Max-attempts check ---
-  const logsDirPath = logsDir();
+  const logsDirPath = buildHistoryDir();
   const existingLogPath = findLogFile(logsDirPath, shortId);
   if (existingLogPath) {
     const logContent = readFileSync(existingLogPath, "utf-8");
@@ -365,7 +365,7 @@ async function spawnAgent(task: TaskEntry, model: string): Promise<boolean> {
       "-p",
       `You are working on task ${shortId}: ${task.name}. ` +
         `Read AGENTS.md for instructions. ` +
-        `Create a log file at .logs/${shortId}-*.md before starting.`,
+        `Create a log file at .build-history/${shortId}-*.md before starting.`,
       "--model", model,
       "--verbose",
       "--dangerously-skip-permissions",

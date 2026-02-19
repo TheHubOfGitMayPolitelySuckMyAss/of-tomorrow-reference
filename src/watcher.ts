@@ -3,7 +3,7 @@ import { execSync, spawn } from "child_process";
 import { resolve } from "path";
 import { pushSync } from "./sync/push";
 import { pullSync } from "./sync/pull";
-import { worktreesDir, projectPath, logsDir } from "./lib/paths";
+import { worktreesDir, projectPath, buildHistoryDir } from "./lib/paths";
 import { parseResult } from "./lib/log-parser";
 
 const AUTO_RESOLVE_MAX_TURNS = 10;
@@ -124,8 +124,8 @@ export function getWorktreeStatus(worktreePath: string, dirName: string, branch?
   const taskId = dirName.toUpperCase(); // t032 → T032
   const effectiveBranch = branch || `task/${dirName}`;
 
-  // Find log file in the worktree's .logs/
-  const wtLogsDir = resolve(worktreePath, ".logs");
+  // Find log file in the worktree's .build-history/
+  const wtLogsDir = resolve(worktreePath, ".build-history");
   let logFile: string | null = null;
   let result: WorktreeStatus["result"] = "unknown";
 
@@ -278,7 +278,7 @@ async function mergeToMain(
     // Fast-path: resolve trivially-resolvable files
     const needsLlm: string[] = [];
     for (const file of allConflicted) {
-      if (file.startsWith(".logs/")) {
+      if (file.startsWith(".build-history/")) {
         execSync(`git checkout --theirs "${file}"`, { cwd: mainRoot, stdio: "pipe" });
         execSync(`git add "${file}"`, { cwd: mainRoot, stdio: "pipe" });
         console.log(`[watcher] ${taskId}: resolved ${file} (took branch version)`);
@@ -546,7 +546,7 @@ async function attemptAutoResolve(
   }
 
   // Read the task's log file for context
-  const mainLogsDir = logsDir();
+  const mainLogsDir = buildHistoryDir();
   let logContent = `No log file found for ${taskId}`;
   if (existsSync(mainLogsDir)) {
     const logFiles = readdirSync(mainLogsDir).filter(
@@ -618,13 +618,13 @@ function deleteSafetyBranch(mainRoot: string, branchName: string): void {
 }
 
 /**
- * Copy log file from worktree to main's .logs/ directory.
+ * Copy log file from worktree to main's .build-history/ directory.
  * Used for failed tasks so push-sync can update the DB status.
  */
 function copyLogToMain(wtPath: string, taskId: string, mainRoot: string): void {
   try {
-    const wtLogsDir = resolve(wtPath, ".logs");
-    const mainLogsDir = logsDir();
+    const wtLogsDir = resolve(wtPath, ".build-history");
+    const mainLogsDir = buildHistoryDir();
 
     if (!existsSync(wtLogsDir)) return;
 
@@ -640,11 +640,11 @@ function copyLogToMain(wtPath: string, taskId: string, mainRoot: string): void {
         mkdirSync(mainLogsDir, { recursive: true });
       }
       writeFileSync(dest, content);
-      console.log(`[watcher] ${taskId}: copied ${file} to main .logs/`);
+      console.log(`[watcher] ${taskId}: copied ${file} to main .build-history/`);
     }
 
     // Stage and commit the log file on main
-    execSync("git add .logs/", { cwd: mainRoot, stdio: "pipe" });
+    execSync("git add .build-history/", { cwd: mainRoot, stdio: "pipe" });
     const status = execSync("git status --porcelain", { cwd: mainRoot, stdio: "pipe" }).toString().trim();
     if (status) {
       execSync(
@@ -663,7 +663,7 @@ function copyLogToMain(wtPath: string, taskId: string, mainRoot: string): void {
 function commitSyncState(mainRoot: string, taskId: string): void {
   try {
     // Stage sync-generated files
-    execSync("git add tasks.md decisions.md id-map.json .logs/ 2>/dev/null || true", {
+    execSync("git add tasks.md decisions.md id-map.json .build-history/ 2>/dev/null || true", {
       cwd: mainRoot,
       stdio: "pipe",
     });

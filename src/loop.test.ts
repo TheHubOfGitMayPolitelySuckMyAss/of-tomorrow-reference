@@ -16,7 +16,7 @@ vi.mock("./lib/paths", () => ({
     const { resolve } = require("path");
     return resolve("/tmp/test-project", ...segments);
   },
-  logsDir: () => "/tmp/test-logs",
+  buildHistoryDir: () => "/tmp/test-logs",
 }));
 
 // Mock supabase so loop.ts doesn't try to connect

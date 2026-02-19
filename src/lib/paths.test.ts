@@ -18,8 +18,8 @@ import {
   projectPath,
   configPath,
   configDir,
-  logsDir,
-  logPath,
+  buildHistoryDir,
+  buildHistoryPath,
   tasksPath,
   decisionsPath,
   worktreesDir,
@@ -179,10 +179,10 @@ describe("paths", () => {
       expect(decisionsPath()).toBe("/test/root/decisions.md");
     });
 
-    it("resolves logs directory and log file paths", () => {
-      expect(logsDir()).toBe("/test/root/.logs");
-      expect(logPath("T001", "configure-supabase")).toBe(
-        "/test/root/.logs/T001-configure-supabase.md"
+    it("resolves build history directory and file paths", () => {
+      expect(buildHistoryDir()).toBe("/test/root/.build-history");
+      expect(buildHistoryPath("T001", "configure-supabase")).toBe(
+        "/test/root/.build-history/T001-configure-supabase.md"
       );
     });
 

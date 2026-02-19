@@ -68,7 +68,7 @@ describe("watcher", () => {
       mkdirSync(wtPath, { recursive: true });
 
       if (logContent) {
-        const logsPath = resolve(wtPath, ".logs");
+        const logsPath = resolve(wtPath, ".build-history");
         mkdirSync(logsPath, { recursive: true });
         writeFileSync(resolve(logsPath, `${taskId}-test.md`), logContent);
       }
@@ -225,14 +225,14 @@ describe("watcher", () => {
       const status = [
         "UU src/watcher.ts",
         "UU src/loop.ts",
-        "AA .logs/T048-test.md",
+        "AA .build-history/T048-test.md",
         "M  src/lib/paths.ts",
         " M src/unrelated.ts",
       ].join("\n");
       expect(parseConflictedFiles(status)).toEqual([
         "src/watcher.ts",
         "src/loop.ts",
-        ".logs/T048-test.md",
+        ".build-history/T048-test.md",
       ]);
     });
 

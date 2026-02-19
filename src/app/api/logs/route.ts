@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readdirSync, readFileSync, existsSync } from "fs";
-import { logsDir } from "@/lib/paths";
+import { buildHistoryDir } from "@/lib/paths";
 
 export interface LogAttempt {
   number: number;
@@ -72,7 +72,7 @@ function parseLogContent(content: string): { title: string; attempts: LogAttempt
 
 export async function GET(): Promise<NextResponse> {
   try {
-    const logsDirPath = logsDir();
+    const logsDirPath = buildHistoryDir();
     if (!existsSync(logsDirPath)) {
       return NextResponse.json({ logs: [] });
     }

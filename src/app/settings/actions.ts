@@ -3,7 +3,7 @@
 import { existsSync } from "fs";
 import { getConfig, type ProjectConfig } from "@/lib/config";
 import { getSupabaseClient, projectId } from "@/lib/supabase";
-import { resolveProjectRoot, configPath, logsDir, tasksPath, decisionsPath } from "@/lib/paths";
+import { resolveProjectRoot, configPath, buildHistoryDir, tasksPath, decisionsPath } from "@/lib/paths";
 
 export interface ConnectionTestResult {
   ok: boolean;
@@ -24,7 +24,7 @@ export interface ConfigStatus {
 export interface SyncHealth {
   tasksFileExists: boolean;
   decisionsFileExists: boolean;
-  logsDirExists: boolean;
+  buildHistoryDirExists: boolean;
   migrationCount: number;
   entityCount: number;
   templateCount: number;
@@ -104,7 +104,7 @@ export async function getSyncHealth(): Promise<SyncHealth> {
   return {
     tasksFileExists: existsSync(tasksPath()),
     decisionsFileExists: existsSync(decisionsPath()),
-    logsDirExists: existsSync(logsDir()),
+    buildHistoryDirExists: existsSync(buildHistoryDir()),
     migrationCount: typeof migrations.count === "number" ? migrations.count : -1,
     entityCount: entities.count ?? 0,
     templateCount: templates.count ?? 0,

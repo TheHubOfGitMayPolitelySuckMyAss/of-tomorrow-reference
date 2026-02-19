@@ -280,11 +280,11 @@ export function SettingsClient({
                   </div>
                   <div className="space-y-1">
                     <Label className="text-muted-foreground text-xs">
-                      .logs/
+                      .build-history/
                     </Label>
                     <StatusBadge
-                      ok={syncHealth.logsDirExists}
-                      label={syncHealth.logsDirExists ? "Found" : "Missing"}
+                      ok={syncHealth.buildHistoryDirExists}
+                      label={syncHealth.buildHistoryDirExists ? "Found" : "Missing"}
                     />
                   </div>
                 </div>

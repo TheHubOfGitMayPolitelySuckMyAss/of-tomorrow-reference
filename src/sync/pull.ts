@@ -1,7 +1,7 @@
 import { writeFileSync, mkdirSync, existsSync } from "fs";
 import { getSupabaseClient, paginatedQuery } from "../lib/supabase";
 import { getConfig } from "../lib/config";
-import { tasksPath, decisionsPath, logsDir, projectPath } from "../lib/paths";
+import { tasksPath, decisionsPath, buildHistoryDir, projectPath } from "../lib/paths";
 import { withRetry } from "../lib/retry";
 import type { Database } from "../lib/database.types";
 
@@ -149,11 +149,11 @@ export async function pullSync(): Promise<void> {
   writeFileSync(tasksPath(), tasksContent);
   console.log(`[pull-sync] Wrote tasks.md (${tasks.length} tasks)`);
 
-  // Ensure .logs/ exists
-  const logs = logsDir();
+  // Ensure .build-history/ exists
+  const logs = buildHistoryDir();
   if (!existsSync(logs)) {
     mkdirSync(logs, { recursive: true });
-    console.log("[pull-sync] Created .logs/");
+    console.log("[pull-sync] Created .build-history/");
   }
 
   // Write id-map.json
