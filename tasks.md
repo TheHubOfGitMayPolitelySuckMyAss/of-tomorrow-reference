@@ -343,7 +343,7 @@
   - deps: T064
   - Create /decisions/[id] route with 3 files: src/app/decisions/[id]/page.tsx, src/app/decisions/[id]/actions.ts, src/app/decisions/[id]/decision-detail-client.tsx. Actions: fetchDecisionDetail(id) gets entity + edges, resolves etmpl_constrains edges to find constrained tasks (this decision is source, tasks are targets). Display: header with short_id + statement + status badge, rationale card, success criteria card, constrained tasks card (linked to /tasks/[id]), feedback section, challenge/revise action buttons. Real-time subscription. Use shared components from T061.
 
-- [ ] **T066** — Restructure sidebar and remove generic pages
+- [x] **T066** — Restructure sidebar and remove generic pages
   - refs: D038
   - deps: T062, T064
   - Modify src/components/app-sidebar.tsx to have two nav groups: Project (Dashboard, Tasks, Decisions, Build, Logs) and Tools (Graph, Chat, Settings). Remove all other nav items. Then DELETE all generic pages that no longer have nav entries: src/app/entities/ (entire directory), src/app/processes/ (entire directory), src/app/process-templates/ (entire directory), src/app/entity-templates/ (entire directory), src/app/stocks/ (entire directory), src/app/feedback-loops/ (entire directory). Remove any imports or references to deleted pages from other files. Run npm run build to verify no broken imports. Per D038: no dead code, if it is not in the nav, delete it.
