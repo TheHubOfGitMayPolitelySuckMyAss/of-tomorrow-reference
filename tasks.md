@@ -2,6 +2,14 @@
 
 ---
 
+## Uncategorized
+
+- [ ] **T082** — Pull existing Supabase migrations into local supabase/migrations/ files
+  - refs: D045
+  - Query the Supabase migration history (supabase_migrations.schema_migrations table) to retrieve all existing migration SQL. Write each migration as a timestamped .sql file in supabase/migrations/ (format: {version}_{name}.sql). If the SQL content is not available from the migration history, reconstruct the current schema by inspecting each table, view, function, trigger, and policy in the database and writing equivalent CREATE statements. Verify the resulting migration set is correct by comparing against the live schema. Add supabase/migrations/ to the repo.
+
+---
+
 ## Phase 0 — Setup & Configuration
 
 - [x] **T001** — Configure Supabase MCP server in Claude Code
@@ -291,7 +299,7 @@
   - Port proven watcher improvements from old app-builder: (1) Use git worktree list --porcelain instead of readdirSync for worktree discovery — authoritative source with branch info. (2) Add MERGE_HEAD guard — check for .git/MERGE_HEAD at start of each poll, skip pass if present. (3) Add stale code detection — snapshot mtimes of watcher.ts, push.ts, pull.ts, supabase.ts at startup, warn with ANSI banner if they change. (4) Replace git add -A with explicit file staging to avoid committing unwanted files. (5) Add git worktree prune after cleanup. (6) Add SIGTERM wait before worktree removal in loop.ts SIGINT handler — give child process time to exit.
 
 - [x] **T054** — DRY cleanup: deduplicate functions, exclude worktree tests, add pull-sync tests
-  - deps: T029, T030, T032
+  - deps: T032, T029, T030
   - Code quality cleanup: (1) Extract shared parseResult() into src/lib/log-parser.ts — currently duplicated in watcher.ts and push.ts. Both should import from shared module. (2) Remove duplicate resolveProjectRoot() from config.ts (covered by T049 but list here for tracking). (3) Add exclude pattern for worktrees/ to vitest.config.ts — currently runs tests from active worktrees doubling the count. (4) Add pull-sync tests — this is the most critical sync file with zero coverage. Test task/decision markdown generation, id-map output, edge case handling. (5) Remove hardcoded phase ranges in pull-sync groupByPhase. (6) Remove worktree path from agent spawn prompt — agent already has cwd set, absolute path causes confusion.
 
 - [x] **T055** — Fix worktree environment: config.json, node_modules, npm install
@@ -387,12 +395,12 @@
   - Reflow the six dashboard stat cards (Total Tasks, In Progress, Failed, Completed, Completion %, Test Health) into a single row on desktop. Each card is clickable: Total/In Progress/Failed/Completed link to /tasks pre-filtered by status, Completion stays on dashboard, Test Health links to /tests. Add a sync status indicator in the upper-right header area with a cloud icon — shows last sync time, green when healthy/red when stale. Create a server action or API route that triggers pullSync() so clicking the sync indicator refreshes from DB. Remove the Quick Actions section entirely. Update Decisions Needing Attention to show challenged and ab_testing decisions, plus decisions with zero constrained tasks that are older than 24 hours (to avoid flagging newly-created decisions).
 
 - [x] **T075** — Tasks page: fix sort order, add task creation modals
-  - refs: D043, D027
+  - refs: D027, D043
   - deps: T073
   - Fix the task list table sort order to start at T001 and sort ascending by short_id numeric value (not string sort — T002 before T010). Add two buttons in the upper-right area: Add Task opens a modal form with fields for title, instructions, phase, priority, dependencies (multi-select from existing tasks), decision references (multi-select from existing decisions). Bulk Add opens a modal with a textarea accepting the tasks.md markdown format (checkbox + bold short_id + title, indented refs/deps/instructions). On textarea change, parse the markdown, display a validation preview showing parsed tasks with any errors highlighted (missing fields, invalid refs, duplicate IDs). Require confirm button click to save. On save, create task entities in database with contains edges from project, depends_on edges, serves/constrains edges.
 
 - [x] **T076** — Decisions page: add columns, add decision creation modals
-  - refs: D043, D026
+  - refs: D026, D043
   - deps: T073
   - Add two columns to the decisions list table: Status (with colored badge) and Tasks (count of constrained tasks, clickable to filter). Add two buttons in the upper-right area: Add Decision opens a modal form with fields for statement, rationale, success_criteria, status. Bulk Add opens a modal with a textarea accepting the decisions.md markdown format (### short_id — statement, **Rationale:** text). On textarea change, parse the markdown, display a validation preview showing parsed decisions with any errors highlighted. Require confirm button click to save. On save, create decision entities in database with contains edges from project.
 
