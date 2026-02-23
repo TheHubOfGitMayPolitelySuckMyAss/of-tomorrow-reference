@@ -4,7 +4,7 @@
 
 ## Uncategorized
 
-- [ ] **T082** — Pull existing Supabase migrations into local supabase/migrations/ files
+- [x] **T082** — Pull existing Supabase migrations into local supabase/migrations/ files
   - refs: D045
   - Query the Supabase migration history (supabase_migrations.schema_migrations table) to retrieve all existing migration SQL. Write each migration as a timestamped .sql file in supabase/migrations/ (format: {version}_{name}.sql). If the SQL content is not available from the migration history, reconstruct the current schema by inspecting each table, view, function, trigger, and policy in the database and writing equivalent CREATE statements. Verify the resulting migration set is correct by comparing against the live schema. Add supabase/migrations/ to the repo.
 
