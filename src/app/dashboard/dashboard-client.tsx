@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { getBrowserClient } from "@/lib/supabase-browser";
 import Link from "next/link";
 import { DetailModal } from "@/components/detail-modal";
@@ -75,11 +75,16 @@ export function DashboardClient({
 }) {
   const [data, setData] = useState(initialData);
   const [testHealth, setTestHealth] = useState<{ total: number; passed: number; failed: number } | null>(null);
+  const [isRefreshingTests, setIsRefreshingTests] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   // Sync state
   const [lastSyncTime, setLastSyncTime] = useState<number | null>(Date.now());
   const [syncing, setSyncing] = useState(false);
+
+  // Debounce and concurrency refs for test health refresh
+  const testDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const testRunningRef = useRef(false);
 
   // Decision modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -109,20 +114,44 @@ export function DashboardClient({
     }
   }, [refreshData]);
 
-  // Fetch test health
-  useEffect(() => {
-    async function fetchTestHealth() {
-      try {
-        const res = await fetch("/api/test-health");
-        if (res.ok) {
-          const json = await res.json();
-          setTestHealth({ total: json.total, passed: json.passed, failed: json.failed });
-        }
-      } catch {
-        // not available
+  // Reusable test health fetch — refresh=true bypasses the 5-minute cache
+  const refreshTestHealth = useCallback(async (bypassCache = false) => {
+    if (testRunningRef.current) return;
+    testRunningRef.current = true;
+    if (bypassCache) setIsRefreshingTests(true);
+    try {
+      const url = bypassCache ? "/api/test-health?refresh=true" : "/api/test-health";
+      const res = await fetch(url);
+      if (res.ok) {
+        const json = await res.json();
+        setTestHealth({ total: json.total, passed: json.passed, failed: json.failed });
       }
+    } catch {
+      // not available
+    } finally {
+      testRunningRef.current = false;
+      setIsRefreshingTests(false);
     }
-    fetchTestHealth();
+  }, []);
+
+  // Initial test health fetch (uses cache)
+  useEffect(() => {
+    refreshTestHealth(false);
+  }, [refreshTestHealth]);
+
+  // Debounced test health refresh — waits 30s after last entity change
+  const scheduleTestRefresh = useCallback(() => {
+    if (testDebounceRef.current) clearTimeout(testDebounceRef.current);
+    testDebounceRef.current = setTimeout(() => {
+      refreshTestHealth(true);
+    }, 30_000);
+  }, [refreshTestHealth]);
+
+  // Clean up debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (testDebounceRef.current) clearTimeout(testDebounceRef.current);
+    };
   }, []);
 
   // Real-time subscription for entity changes
@@ -138,14 +167,17 @@ export function DashboardClient({
           table: "entities",
           filter: `company_id=eq.${companyId}`,
         },
-        () => refreshData()
+        () => {
+          refreshData();
+          scheduleTestRefresh();
+        }
       )
       .subscribe();
 
     return () => {
       client.removeChannel(channel);
     };
-  }, [supabaseUrl, supabaseKey, companyId, refreshData]);
+  }, [supabaseUrl, supabaseKey, companyId, refreshData, scheduleTestRefresh]);
 
   const { taskCounts } = data;
   const completionPct = taskCounts.total > 0
@@ -230,7 +262,12 @@ export function DashboardClient({
         </Card>
 
         <Link href="/tests" className="block">
-          <Card className="transition-colors hover:bg-muted/50 cursor-pointer h-full">
+          <Card className="transition-colors hover:bg-muted/50 cursor-pointer h-full relative overflow-hidden">
+            {isRefreshingTests && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
+                <Loader2 className="size-5 animate-spin text-muted-foreground" />
+              </div>
+            )}
             <CardHeader className="pb-2">
               <CardDescription className="flex items-center gap-2">
                 <HeartPulse className="size-4" />
