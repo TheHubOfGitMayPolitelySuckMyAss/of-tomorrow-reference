@@ -126,6 +126,54 @@ Implementation:
 
 Verify: With failing tests, click Fix Tests. Modal opens, Claude starts working automatically. Type a message to provide guidance. After Claude finishes, close modal — tests auto-rerun.
 
+- [ ] **T089** — Trigger test rerun when fix-tests modal status becomes done
+  - refs: D051
+  - When the Fix Tests modal AI session completes (status becomes done), tests should auto-rerun so results are fresh before the user closes the modal.
+
+Fix:
+1. In src/app/tests/fix-tests-modal.tsx: add an onDone callback prop to the component props interface. When the status state transitions to "done", call onDone() if provided.
+2. In src/app/tests/tests-client.tsx: pass onDone={rerunTests} to the FixTestsModal component. Keep the existing rerun-on-close in onOpenChange as a fallback.
+
+Verify: Open Fix Tests modal with failing tests, let Claude fix them. When status shows "done", check that tests are already re-running in the background. Close modal — results should already be fresh.
+
+- [ ] **T090** — Reposition status badge in fix-tests modal
+  - refs: D052
+  - The StatusBadge in the Fix Tests modal is positioned with ml-auto in the DialogTitle, placing it directly under the dialog close X button.
+
+Fix:
+In src/app/tests/fix-tests-modal.tsx: remove the StatusBadge from the DialogTitle flex row. Place it in its own row between the header and the terminal output area — for example, a small div with the status badge that sits above the black terminal area. Keep the same StatusBadge component and its styling, just move where it renders in the JSX.
+
+Verify: Open Fix Tests modal. Status badge should be clearly visible and not overlapping or adjacent to the close X button.
+
+- [ ] **T091** — Add click-to-filter on test summary cards
+  - refs: D053
+  - Make the Total, Passed, and Failed summary cards on the tests page clickable to filter the test file results.
+
+Fix in src/app/tests/tests-client.tsx:
+1. Add filter state: const [filter, setFilter] = useState<"all" | "passed" | "failed">("all")
+2. Add onClick prop to the SummaryCard component. Make it optional.
+3. Wire the cards: Total onClick={() => setFilter("all")}, Passed onClick={() => setFilter("passed")}, Failed onClick={() => setFilter("failed")}. Duration card gets no onClick.
+4. In SummaryCard, when onClick is provided: add cursor-pointer on hover, and accept an active boolean prop. When active, add a visual indicator like ring-2 ring-primary or a brighter border.
+5. Filter the testFiles before rendering: const filteredFiles = filter === "all" ? results.testFiles : results.testFiles.filter(f => f.status === filter)
+6. Use filteredFiles instead of results.testFiles in the map that renders TestFileSection components.
+7. Pass active prop: Total is active when filter === "all", Passed when filter === "passed", Failed when filter === "failed".
+
+Verify: Click Failed card — only failed test files shown. Click Passed — only passing files. Click Total — all files. Active card has visual ring/highlight.
+
+- [ ] **T092** — Add max parallel dropdown to Build page
+  - refs: D054
+  - Add a dropdown to the Build page to set max parallel agents for Run All Eligible. The API already supports maxParallel in the POST body (src/app/api/build-runner/route.ts lines 39-44, 68-69).
+
+Fix in src/app/build/build-client.tsx:
+1. Add state: const [maxParallel, setMaxParallel] = useState<number>(5)
+2. Add a Select dropdown (import from @/components/ui/select) next to the Run All Eligible button. Options: 1 through 9. Default value: "5". Label or placeholder: something compact like the number itself.
+3. Disable the dropdown when a build is running (isRunning or equivalent state).
+4. When starting a build with mode "all", include maxParallel in the POST body: JSON.stringify({ mode: "all", maxParallel })
+5. For mode "next" (Run Next Task), do not include maxParallel — it is irrelevant for single task runs.
+6. Keep the dropdown compact — it should fit naturally next to the buttons without taking too much space.
+
+Verify: Set max parallel to 3, click Run All Eligible. Check that the API receives maxParallel: 3. Verify the dropdown is disabled while building.
+
 ---
 
 ## Phase 0 — Setup & Configuration

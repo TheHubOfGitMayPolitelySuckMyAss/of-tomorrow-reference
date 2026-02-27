@@ -289,3 +289,27 @@
 **Rationale:** When tests fail, users need a quick way to get AI help. A Fix Tests button on the tests page opens a modal that auto-starts a Claude Code session pre-loaded with test failure context (failed test names, error messages, relevant source files). The session starts automatically but the user can type messages to provide additional context or guide the fix. Uses SSE streaming similar to the build runner for output display.
 
 ---
+
+### D051 — Rerun tests automatically when Fix Tests session completes
+
+**Rationale:** Waiting to close the modal before seeing updated test results slows the feedback loop. Triggering a rerun when the AI session status becomes done means results refresh in the background while the user reviews the fix output.
+
+---
+
+### D052 — Fix Tests modal status badge positioned away from close button
+
+**Rationale:** The status indicator overlaps with the dialog close X button, making both harder to click and read. Move it to a distinct position.
+
+---
+
+### D053 — Test summary cards filter results by status on click
+
+**Rationale:** When debugging failures, users want to see only failing tests without scrolling past passing ones. Clicking the Failed card should filter to failed files only. Clicking Total clears the filter.
+
+---
+
+### D054 — Max parallel selector on Build page for Run All Eligible
+
+**Rationale:** Users need to control agent parallelism from the UI without touching CLI flags. The API already supports the maxParallel parameter — just needs a UI control.
+
+---
