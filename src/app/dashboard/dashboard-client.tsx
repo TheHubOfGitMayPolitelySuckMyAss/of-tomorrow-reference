@@ -5,7 +5,6 @@ import { getBrowserClient } from "@/lib/supabase-browser";
 import Link from "next/link";
 import { DetailModal } from "@/components/detail-modal";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import {
   ListChecks,
   Loader2,
@@ -20,23 +19,10 @@ import {
   CloudOff,
   RefreshCw,
 } from "lucide-react";
-import type { DashboardData, LogEntry } from "./actions";
+import type { DashboardData } from "./actions";
 import { fetchDashboardData, triggerSync } from "./actions";
 import { StatusBadge } from "@/components/status-badge";
 import { formatRelativeTime } from "@/lib/format-utils";
-
-function ResultBadge({ status }: { status: LogEntry["resultStatus"] }) {
-  switch (status) {
-    case "success":
-      return <Badge className="bg-green-600 hover:bg-green-700 text-white">success</Badge>;
-    case "failed":
-      return <Badge variant="destructive">failed</Badge>;
-    case "in_progress":
-      return <Badge variant="secondary">in progress</Badge>;
-    default:
-      return <Badge variant="outline">unknown</Badge>;
-  }
-}
 
 function SyncIndicator({
   lastSyncTime,
@@ -88,8 +74,6 @@ export function DashboardClient({
   companyId: string;
 }) {
   const [data, setData] = useState(initialData);
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [logsLoading, setLogsLoading] = useState(true);
   const [testHealth, setTestHealth] = useState<{ total: number; passed: number; failed: number } | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -124,45 +108,6 @@ export function DashboardClient({
       setSyncing(false);
     }
   }, [refreshData]);
-
-  // Fetch recent logs from API
-  useEffect(() => {
-    async function fetchLogs() {
-      try {
-        const res = await fetch("/api/logs");
-        const json = await res.json();
-        const allLogs = json.logs ?? [];
-
-        const entries: LogEntry[] = [];
-        for (const log of allLogs) {
-          if (log.attempts && log.attempts.length > 0) {
-            const lastAttempt = log.attempts[log.attempts.length - 1];
-            entries.push({
-              shortId: log.shortId,
-              slug: log.slug,
-              title: log.title,
-              approach: lastAttempt.approach,
-              result: lastAttempt.result,
-              resultStatus: lastAttempt.resultStatus,
-            });
-          }
-        }
-
-        entries.sort((a, b) => {
-          const aNum = parseInt(a.shortId.replace("T", ""), 10);
-          const bNum = parseInt(b.shortId.replace("T", ""), 10);
-          return bNum - aNum;
-        });
-
-        setLogs(entries.slice(0, 8));
-      } catch {
-        setLogs([]);
-      } finally {
-        setLogsLoading(false);
-      }
-    }
-    fetchLogs();
-  }, []);
 
   // Fetch test health
   useEffect(() => {
@@ -313,29 +258,27 @@ export function DashboardClient({
               <ScrollText className="size-4" />
               Recent Activity
             </CardTitle>
-            <CardDescription>Latest build log entries</CardDescription>
+            <CardDescription>Latest task status changes</CardDescription>
           </CardHeader>
           <CardContent>
-            {logsLoading ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-                Loading logs...
-              </div>
-            ) : logs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No build logs yet.</p>
+            {data.recentLogs.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No recent activity.</p>
             ) : (
               <div className="space-y-2">
-                {logs.map((log) => (
+                {data.recentLogs.map((log) => (
                   <div
                     key={log.shortId}
                     className="flex items-start gap-3 rounded px-2 py-1.5 -mx-2 text-sm"
                   >
-                    <ResultBadge status={log.resultStatus} />
+                    <StatusBadge status={log.status} />
                     <span className="font-mono text-xs text-muted-foreground shrink-0 mt-0.5">
                       {log.shortId}
                     </span>
-                    <span className="text-muted-foreground truncate flex-1 mt-0.5">
-                      {log.approach || log.title || log.slug}
+                    <span className="truncate flex-1 mt-0.5">
+                      {log.name}
+                    </span>
+                    <span className="text-xs text-muted-foreground shrink-0 mt-0.5">
+                      {log.updatedAt ? formatRelativeTime(log.updatedAt) : ""}
                     </span>
                   </div>
                 ))}

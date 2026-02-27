@@ -20,11 +20,9 @@ export interface TaskStatusCounts {
 
 export interface LogEntry {
   shortId: string;
-  slug: string;
-  title: string;
-  approach: string;
-  result: string;
-  resultStatus: "success" | "failed" | "in_progress" | "unknown";
+  name: string;
+  status: string;
+  updatedAt: number;
 }
 
 export interface DecisionAttention {
@@ -138,9 +136,27 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     });
   }
 
+  // Recent activity: tasks ordered by most recently updated
+  const { data: recentTasks } = await client
+    .from("project_entities")
+    .select("short_id, name, status, updated_at")
+    .eq("project_id", pid)
+    .eq("template_id", TASK_TEMPLATE_ID)
+    .order("updated_at", { ascending: false })
+    .limit(8);
+
+  const recentLogs: LogEntry[] = (recentTasks ?? [])
+    .filter((t) => t.short_id && t.name)
+    .map((t) => ({
+      shortId: t.short_id!,
+      name: t.name!,
+      status: t.status ?? "unknown",
+      updatedAt: typeof t.updated_at === "number" ? t.updated_at : 0,
+    }));
+
   return {
     taskCounts,
-    recentLogs: [], // Populated client-side from /api/logs
+    recentLogs,
     decisionsNeedingAttention,
   };
 }
