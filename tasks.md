@@ -8,6 +8,21 @@
   - refs: D045
   - Query the Supabase migration history (supabase_migrations.schema_migrations table) to retrieve all existing migration SQL. Write each migration as a timestamped .sql file in supabase/migrations/ (format: {version}_{name}.sql). If the SQL content is not available from the migration history, reconstruct the current schema by inspecting each table, view, function, trigger, and policy in the database and writing equivalent CREATE statements. Verify the resulting migration set is correct by comparing against the live schema. Add supabase/migrations/ to the repo.
 
+- [ ] **T083** — Fix table layout overflow on Decisions and Tasks list pages
+  - The Decisions page table overflows horizontally because long statement text in the Statement column (no fixed width) combined with whitespace-nowrap on TableCell (shadcn default in src/components/ui/table.tsx:86) causes the table to grow wider than the viewport. This hides the Add Decision and Bulk Add buttons off-screen. The Tasks page has the same latent bug.
+
+Fix:
+
+1. src/app/decisions/decisions-client.tsx — Add truncate max-w-0 to the Statement TableCell (~line 210) and max-w-0 to the Statement TableHead (~line 173). This makes the column fill remaining space but truncate long text with ellipsis.
+
+2. src/app/tasks/tasks-client.tsx — Add truncate max-w-0 to the Title TableCell (~line 283) and max-w-0 to the Title TableHead (~line 244). Same fix for consistency.
+
+3. src/app/layout.tsx — Add overflow-hidden to the content wrapper (line 52): change flex-1 p-4 to flex-1 p-4 overflow-hidden as a safety net.
+
+4. Add min-w-0 to the outer div with className space-y-4 wrapper in both client components to prevent flex children from overflowing.
+
+Verification: npm run dev, navigate to localhost:3100/decisions and confirm Add Decision and Bulk Add buttons are visible in top right. Confirm long statements are truncated with ellipsis. Check /tasks page too. Narrow the browser — table should scroll within its container, not the whole page.
+
 ---
 
 ## Phase 0 — Setup & Configuration
