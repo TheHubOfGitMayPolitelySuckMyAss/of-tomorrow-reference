@@ -218,11 +218,12 @@ export function TestsClient({ initialResults }: TestsClientProps) {
         open={fixModalOpen}
         onOpenChange={(open) => {
           setFixModalOpen(open);
-          // Auto-rerun tests when modal closes to verify fixes
+          // Auto-rerun tests when modal closes as fallback
           if (!open) {
             rerunTests();
           }
         }}
+        onDone={rerunTests}
         results={results}
       />
     </div>

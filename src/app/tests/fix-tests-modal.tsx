@@ -32,12 +32,14 @@ interface FixTestsModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   results: TestHealthResult;
+  onDone?: () => void;
 }
 
 export function FixTestsModal({
   open,
   onOpenChange,
   results,
+  onDone,
 }: FixTestsModalProps) {
   const [status, setStatus] = useState<FixStatus>("starting");
   const [output, setOutput] = useState<OutputLine[]>([]);
@@ -64,6 +66,13 @@ export function FixTestsModal({
   useEffect(() => {
     scrollToBottom();
   }, [output, scrollToBottom]);
+
+  // Trigger onDone callback when status becomes "done"
+  useEffect(() => {
+    if (status === "done") {
+      onDone?.();
+    }
+  }, [status, onDone]);
 
   // Stream SSE response from the fix-tests API
   const streamResponse = useCallback(
