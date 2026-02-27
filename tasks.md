@@ -126,7 +126,7 @@ Implementation:
 
 Verify: With failing tests, click Fix Tests. Modal opens, Claude starts working automatically. Type a message to provide guidance. After Claude finishes, close modal — tests auto-rerun.
 
-- [ ] **T089** — Trigger test rerun when fix-tests modal status becomes done
+- [x] **T089** — Trigger test rerun when fix-tests modal status becomes done
   - refs: D051
   - When the Fix Tests modal AI session completes (status becomes done), tests should auto-rerun so results are fresh before the user closes the modal.
 
