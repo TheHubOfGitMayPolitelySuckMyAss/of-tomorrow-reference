@@ -70,7 +70,7 @@ export async function POST(request: Request): Promise<Response> {
       "-p",
       prompt,
       "--model",
-      "claude-sonnet-4-20250514",
+      "claude-opus-4-6",
       "--dangerously-skip-permissions",
       "--output-format",
       "stream-json",
