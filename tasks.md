@@ -34,7 +34,7 @@ Fix:
 4. The forceRefresh parameter should bypass the cache in the shared module (same as the refresh query param does now)
 5. Verify: npm run dev on any port, navigate to /tests — page should load with test results. Also verify /api/test-health still works for the dashboard.
 
-- [ ] **T085** — Replace file-based Recent Activity with DB query
+- [x] **T085** — Replace file-based Recent Activity with DB query
   - refs: D047
   - Dashboard Recent Activity currently reads from .build-history/ files via a client-side /api/logs fetch (dashboard-client.tsx lines 129-165). This only shows completion events. Replace with DB-driven activity that shows all status transitions.
 
