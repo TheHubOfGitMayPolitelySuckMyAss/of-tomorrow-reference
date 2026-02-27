@@ -58,7 +58,7 @@ Fix:
 6. Prevent concurrent runs — if already refreshing, skip.
 7. Verify: change a task status in DB, observe the test health card shows a spinner and then updates within ~30-60 seconds.
 
-- [ ] **T087** — Add persistent build terminal with process management
+- [x] **T087** — Add persistent build terminal with process management
   - refs: D049
   - The build page terminal loses output when navigating away and does not manage the watcher process. Add persistence and process management.
 
