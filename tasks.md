@@ -23,7 +23,7 @@ Fix:
 
 Verification: npm run dev, navigate to localhost:3100/decisions and confirm Add Decision and Bulk Add buttons are visible in top right. Confirm long statements are truncated with ellipsis. Check /tasks page too. Narrow the browser — table should scroll within its container, not the whole page.
 
-- [ ] **T084** — Fix tests page by extracting shared test runner
+- [x] **T084** — Fix tests page by extracting shared test runner
   - refs: D046
   - The tests page is broken because src/app/tests/actions.ts:30 makes an HTTP call to http://localhost:3000/api/test-health but the app runs on a different port (e.g. 3100). The dashboard works because it uses a client-side relative fetch.
 
