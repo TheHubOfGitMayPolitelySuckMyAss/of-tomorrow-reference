@@ -261,12 +261,15 @@ export function FixTestsModal({
           <DialogTitle className="flex items-center gap-2 text-sm">
             <Wrench className="h-4 w-4" />
             Fix Tests
-            <StatusBadge status={status} />
           </DialogTitle>
           <DialogDescription className="text-xs">
             AI-assisted test fixing powered by Claude
           </DialogDescription>
         </DialogHeader>
+
+        <div>
+          <StatusBadge status={status} />
+        </div>
 
         {/* Terminal output area */}
         <div
@@ -328,33 +331,33 @@ function StatusBadge({ status }: { status: FixStatus }) {
   switch (status) {
     case "starting":
       return (
-        <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground font-normal">
+        <span className="flex items-center gap-1 text-[10px] text-muted-foreground font-normal">
           <Loader2 className="h-3 w-3 animate-spin" />
           Starting...
         </span>
       );
     case "fixing":
       return (
-        <span className="ml-auto flex items-center gap-1 text-[10px] text-blue-400 font-normal">
+        <span className="flex items-center gap-1 text-[10px] text-blue-400 font-normal">
           <span className="h-1.5 w-1.5 rounded-full bg-blue-400 animate-pulse" />
           Fixing...
         </span>
       );
     case "waiting":
       return (
-        <span className="ml-auto text-[10px] text-yellow-400 font-normal">
+        <span className="text-[10px] text-yellow-400 font-normal">
           Waiting for input
         </span>
       );
     case "done":
       return (
-        <span className="ml-auto text-[10px] text-green-400 font-normal">
+        <span className="text-[10px] text-green-400 font-normal">
           Done
         </span>
       );
     case "error":
       return (
-        <span className="ml-auto text-[10px] text-red-400 font-normal">
+        <span className="text-[10px] text-red-400 font-normal">
           Error
         </span>
       );
