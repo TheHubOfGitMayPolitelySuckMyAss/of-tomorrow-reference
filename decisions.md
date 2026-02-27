@@ -253,3 +253,9 @@
 **Rationale:** The test-health API endpoint (T068) exists but only surfaces as a dashboard card showing passed/total. Useful for monitoring test health during active development.
 
 ---
+
+### D045 — Version-controlled database migrations
+
+**Rationale:** Currently all migrations exist only in Supabase's server-side migration history with no local files in either repo. This means the schema cannot be recreated from the repo alone, schema changes bypass git and code review, and there is no way to spin up a local dev database with the same schema.
+
+---
