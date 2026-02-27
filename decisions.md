@@ -259,3 +259,33 @@
 **Rationale:** Currently all migrations exist only in Supabase's server-side migration history with no local files in either repo. This means the schema cannot be recreated from the repo alone, schema changes bypass git and code review, and there is no way to spin up a local dev database with the same schema.
 
 ---
+
+### D046 — Tests page calls vitest directly, no HTTP self-call
+
+**Rationale:** The server action in src/app/tests/actions.ts should not make an HTTP round-trip to its own API route at a hardcoded port. Extract the runTests() function from src/app/api/test-health/route.ts into a shared src/lib/test-runner.ts, and import it directly in the tests page server action. This eliminates the port dependency and the antipattern of a server component calling its own HTTP endpoint.
+
+---
+
+### D047 — Recent Activity from database with real-time updates
+
+**Rationale:** The file-based Recent Activity misses status transitions (pending, in_progress) because .build-history/ logs only appear on completion. Querying the entities table ordered by updated_at captures all state changes. The existing Supabase Realtime subscription on the dashboard already triggers refreshData() on entity changes — Recent Activity should be included in that server action refresh so it updates automatically.
+
+---
+
+### D048 — Auto-rerun tests on entity status changes with debounce
+
+**Rationale:** When the Supabase Realtime subscription fires for entity status changes (task completed, code changed), tests should re-run to keep the dashboard health indicator current. A 30-second debounce prevents excessive runs. The test health card should show a re-running state during execution.
+
+---
+
+### D049 — Persistent build terminal with background process tracking
+
+**Rationale:** The build terminal needs to persist across page navigation so users can leave and return to see progress. Spawn loop and watcher as detached processes that write stdout/stderr to log files. Track PIDs in a state file. On the Build page, use SSE to tail the active log file. On page load, read the existing log file for catch-up. Add process health checks and auto-start watcher if not running when loop starts. Use xterm.js for rendering with proper ANSI support and scrollback buffer.
+
+---
+
+### D050 — AI-assisted test fixing with auto-start and interactive chat
+
+**Rationale:** When tests fail, users need a quick way to get AI help. A Fix Tests button on the tests page opens a modal that auto-starts a Claude Code session pre-loaded with test failure context (failed test names, error messages, relevant source files). The session starts automatically but the user can type messages to provide additional context or guide the fix. Uses SSE streaming similar to the build runner for output display.
+
+---

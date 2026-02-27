@@ -23,6 +23,109 @@ Fix:
 
 Verification: npm run dev, navigate to localhost:3100/decisions and confirm Add Decision and Bulk Add buttons are visible in top right. Confirm long statements are truncated with ellipsis. Check /tasks page too. Narrow the browser — table should scroll within its container, not the whole page.
 
+- [ ] **T084** — Fix tests page by extracting shared test runner
+  - refs: D046
+  - The tests page is broken because src/app/tests/actions.ts:30 makes an HTTP call to http://localhost:3000/api/test-health but the app runs on a different port (e.g. 3100). The dashboard works because it uses a client-side relative fetch.
+
+Fix:
+1. Extract the runTests() function and cache logic from src/app/api/test-health/route.ts into a new shared module src/lib/test-runner.ts
+2. Update src/app/api/test-health/route.ts to import runTests() and the cache from the shared module
+3. Update src/app/tests/actions.ts to import and call runTests() directly instead of making an HTTP fetch. Remove the NEXT_PUBLIC_BASE_URL logic entirely.
+4. The forceRefresh parameter should bypass the cache in the shared module (same as the refresh query param does now)
+5. Verify: npm run dev on any port, navigate to /tests — page should load with test results. Also verify /api/test-health still works for the dashboard.
+
+- [ ] **T085** — Replace file-based Recent Activity with DB query
+  - refs: D047
+  - Dashboard Recent Activity currently reads from .build-history/ files via a client-side /api/logs fetch (dashboard-client.tsx lines 129-165). This only shows completion events. Replace with DB-driven activity that shows all status transitions.
+
+Fix:
+1. In src/app/dashboard/actions.ts: replace the recentLogs: [] placeholder (line 143) with a query on project_entities for tmpl_task ordered by updated_at DESC, limit 8. Return short_id, name, status, and updated_at for each.
+2. Update the LogEntry type in actions.ts to match the new DB-sourced fields (shortId, title/name, status as resultStatus mapped appropriately, updated_at as timestamp).
+3. In dashboard-client.tsx: remove the client-side useEffect that fetches /api/logs (lines 129-165). Instead use the recentLogs from the server-provided initialData, which already auto-refreshes via the existing Supabase Realtime subscription and refreshData() call.
+4. Update the Recent Activity card rendering to display the new data format — show task short_id, name, status badge (using StatusBadge component), and relative time.
+5. Verify: dashboard Recent Activity updates in real-time when task status changes in the DB.
+
+- [ ] **T086** — Auto-rerun dashboard tests on entity changes
+  - refs: D048
+  - The dashboard test health card fetches once on mount (dashboard-client.tsx lines 168-181) but never updates. When the Supabase Realtime subscription fires for entity changes, tests should re-run.
+
+Fix:
+1. In dashboard-client.tsx: move the test health fetch into a reusable function (e.g. refreshTestHealth)
+2. Hook it into the existing Realtime subscription callback (around line 184-203). When entity changes fire, call refreshTestHealth with a 30-second debounce.
+3. Implement debounce using useRef for a timer ID + setTimeout. Clear previous timer on each new event. Only fire after 30s of no new events.
+4. Add isRefreshingTests state. Show a small spinner overlay or animation on the test health card while tests are re-running.
+5. Call /api/test-health?refresh=true to bypass the 5-minute cache.
+6. Prevent concurrent runs — if already refreshing, skip.
+7. Verify: change a task status in DB, observe the test health card shows a spinner and then updates within ~30-60 seconds.
+
+- [ ] **T087** — Add persistent build terminal with process management
+  - refs: D049
+  - The build page terminal loses output when navigating away and does not manage the watcher process. Add persistence and process management.
+
+Implementation:
+
+1. Install xterm and @xterm/addon-fit packages (npm install xterm @xterm/addon-fit)
+
+2. Create src/lib/process-manager.ts:
+   - spawnDetached(command, args, logFile): spawn child_process with detached+stdio piped to logFile, save PID to /tmp/oft-processes.json, return PID
+   - getProcessStatus(): read PID file, check each PID is alive (process.kill(pid, 0)), return {loop: {running, pid}, watcher: {running, pid}}
+   - killProcess(name): send SIGTERM to PID, remove from PID file
+   - tailLog(logFile, fromByte, callback): read from offset, watch for new data, call callback with chunks
+
+3. Update src/app/api/build-runner/route.ts:
+   - POST: use spawnDetached to run loop (writes to /tmp/oft-loop.log). Auto-start watcher first if not running. Return {pid, logFile} immediately (not SSE).
+   - GET: return getProcessStatus() — both loop and watcher status
+   - DELETE: killProcess for the requested process
+   - Add query param ?process=watcher to start/stop watcher independently
+
+4. Create src/app/api/build-runner/stream/route.ts:
+   - GET: SSE endpoint. Read logFile query param. Use tailLog to stream from byte offset 0 (catch-up) then follow new lines. Send as SSE data events.
+
+5. Update src/app/build/build-client.tsx:
+   - Replace the terminal div with an xterm.js Terminal instance (useRef + useEffect for init)
+   - On mount: GET /api/build-runner to check process status
+   - If loop is running: connect to /api/build-runner/stream?logFile=/tmp/oft-loop.log for catch-up + live streaming
+   - Add a process status bar above the terminal showing: Watcher (running/stopped with start/stop button) and Loop (running/stopped with start/stop button)
+   - Run Next Task and Run All Eligible buttons start the loop (auto-starting watcher if needed)
+   - Stop button sends DELETE
+   - Use @xterm/addon-fit to auto-resize terminal to container
+   - Import xterm CSS: import xterm/css/xterm.css
+
+6. Build history sidebar can remain as-is (reads from .build-history/ files)
+
+Verify: Start a build, navigate to Tasks page, return to Build — output is preserved and continues streaming. Stop and restart watcher independently. Process status bar shows correct states.
+
+- [ ] **T088** — Add Fix Tests button with AI chat modal
+  - refs: D050
+  - deps: T084
+  - Add a Fix Tests button on the tests page that opens a modal with an AI-assisted chat session to fix failing tests.
+
+Implementation:
+
+1. Create src/app/api/fix-tests/route.ts:
+   - POST: accepts { failedTests: [{file, name, failureMessage}], message?: string, sessionId?: string }
+   - If no sessionId: construct a Claude Code prompt including all failed test details, spawn claude -p "..." --model claude-opus-4-6 --dangerously-skip-permissions --output-format stream-json, stream output as SSE. Generate a sessionId and include it in the first SSE event.
+   - If sessionId provided with message: send follow-up to the existing Claude session using claude --resume <sessionId> -p "<message>" --output-format stream-json, stream output as SSE
+   - DELETE: cancel running fix session (kill process)
+   - Track active session PID in module-level variable
+
+2. Create src/app/tests/fix-tests-modal.tsx:
+   - Dialog modal, wide (sm:max-w-[800px]), tall (max-h-[80vh])
+   - Terminal-style output area (black bg, monospace, auto-scroll) showing Claude streamed output with ANSI color support (reuse colorizeAnsi from build-client.tsx or extract to shared util)
+   - Chat input at bottom: text input + Send button. When submitted, POST to /api/fix-tests with message + sessionId
+   - On open: auto-start by collecting failed tests from results prop, POST to /api/fix-tests
+   - Parse SSE stream same way as build-client.tsx (TextDecoder, line-by-line)
+   - Show status indicator: Fixing... / Waiting for input / Done
+   - Close button: if session running, confirm before closing. On close, send DELETE to cancel.
+
+3. Update src/app/tests/tests-client.tsx:
+   - Add fixModalOpen state
+   - Add Fix Tests button next to Re-run Tests button, disabled when results.failed === 0 or isRunning
+   - Pass results to FixTestsModal so it can extract failed test info
+   - After modal closes, auto-trigger rerunTests() to verify the fix
+
+Verify: With failing tests, click Fix Tests. Modal opens, Claude starts working automatically. Type a message to provide guidance. After Claude finishes, close modal — tests auto-rerun.
+
 ---
 
 ## Phase 0 — Setup & Configuration
