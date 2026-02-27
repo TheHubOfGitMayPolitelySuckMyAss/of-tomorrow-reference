@@ -95,7 +95,7 @@ Implementation:
 
 Verify: Start a build, navigate to Tasks page, return to Build — output is preserved and continues streaming. Stop and restart watcher independently. Process status bar shows correct states.
 
-- [ ] **T088** — Add Fix Tests button with AI chat modal
+- [x] **T088** — Add Fix Tests button with AI chat modal
   - refs: D050
   - deps: T084
   - Add a Fix Tests button on the tests page that opens a modal with an AI-assisted chat session to fix failing tests.
