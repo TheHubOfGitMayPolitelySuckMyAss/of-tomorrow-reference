@@ -5,7 +5,7 @@ import {
   Play,
   Square,
   Loader2,
-  Terminal,
+  Terminal as TerminalIcon,
   CheckCircle2,
   XCircle,
   Clock,
@@ -26,88 +26,148 @@ import {
 } from "@/components/ui/select";
 import { type TaskBuildLog, fetchBuildHistory } from "./actions";
 import { SimpleMarkdown } from "@/components/simple-markdown";
+import "@xterm/xterm/css/xterm.css";
 
 interface BuildClientProps {
   initialLogs: TaskBuildLog[];
 }
 
-interface OutputLine {
-  type: "stdout" | "stderr" | "system";
-  text: string;
-  timestamp: number;
-}
-
 type StatusFilter = "all" | "success" | "failed" | "in_progress";
+
+interface ProcessStatus {
+  loop: { running: boolean; pid?: number; logFile?: string; startedAt?: number };
+  watcher: { running: boolean; pid?: number; logFile?: string; startedAt?: number };
+}
 
 export function BuildClient({ initialLogs }: BuildClientProps) {
   const [logs, setLogs] = useState<TaskBuildLog[]>(initialLogs);
-  const [isRunning, setIsRunning] = useState(false);
-  const [output, setOutput] = useState<OutputLine[]>([]);
-  const [autoScroll, setAutoScroll] = useState(true);
+  const [processStatus, setProcessStatus] = useState<ProcessStatus>({
+    loop: { running: false },
+    watcher: { running: false },
+  });
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [activeLog, setActiveLog] = useState<"loop" | "watcher">("loop");
 
-  const terminalRef = useRef<HTMLDivElement>(null);
+  const terminalContainerRef = useRef<HTMLDivElement>(null);
+  const terminalRef = useRef<import("@xterm/xterm").Terminal | null>(null);
+  const fitAddonRef = useRef<import("@xterm/addon-fit").FitAddon | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const statusPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Auto-scroll terminal
+  // Initialize xterm.js
   useEffect(() => {
-    if (autoScroll && terminalRef.current) {
-      terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+    let terminal: import("@xterm/xterm").Terminal | null = null;
+    let fitAddon: import("@xterm/addon-fit").FitAddon | null = null;
+    let mounted = true;
+
+    async function initTerminal() {
+      const { Terminal } = await import("@xterm/xterm");
+      const { FitAddon } = await import("@xterm/addon-fit");
+
+      if (!mounted || !terminalContainerRef.current) return;
+
+      fitAddon = new FitAddon();
+
+      terminal = new Terminal({
+        cursorBlink: false,
+        cursorStyle: "underline",
+        disableStdin: true,
+        scrollback: 10000,
+        fontSize: 13,
+        fontFamily: "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace",
+        theme: {
+          background: "#000000",
+          foreground: "#d4d4d4",
+          cursor: "#d4d4d4",
+          selectionBackground: "#264f78",
+        },
+        convertEol: true,
+      });
+
+      terminal.loadAddon(fitAddon);
+      terminal.open(terminalContainerRef.current);
+      fitAddon.fit();
+
+      terminal.writeln("\x1b[90m--- Build Terminal Ready ---\x1b[0m");
+
+      terminalRef.current = terminal;
+      fitAddonRef.current = fitAddon;
     }
-  }, [output, autoScroll]);
 
-  // Check if build is already running on mount
+    initTerminal();
+
+    // Resize handler
+    const handleResize = () => {
+      fitAddonRef.current?.fit();
+    };
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      mounted = false;
+      window.removeEventListener("resize", handleResize);
+      terminal?.dispose();
+      terminalRef.current = null;
+      fitAddonRef.current = null;
+    };
+  }, []);
+
+  // Resize terminal when container becomes visible or changes size
   useEffect(() => {
-    fetch("/api/build-runner")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.running) {
-          setIsRunning(true);
-          addSystemLine("A build is already running from a previous session.");
-        }
-      })
-      .catch(() => {});
+    if (!terminalContainerRef.current || !fitAddonRef.current) return;
+
+    const observer = new ResizeObserver(() => {
+      fitAddonRef.current?.fit();
+    });
+    observer.observe(terminalContainerRef.current);
+
+    return () => observer.disconnect();
   }, []);
 
-  const addSystemLine = useCallback((text: string) => {
-    setOutput((prev) => [
-      ...prev,
-      { type: "system", text, timestamp: Date.now() },
-    ]);
-  }, []);
-
-  const startBuild = useCallback(
-    async (mode: "next" | "all") => {
-      if (isRunning) return;
-
-      setOutput([]);
-      setIsRunning(true);
-      setAutoScroll(true);
-
-      addSystemLine(
-        `Starting build: ${mode === "next" ? "Run Next Task" : "Run All Eligible"}...`
-      );
-
-      const abortController = new AbortController();
-      abortControllerRef.current = abortController;
-
+  // Poll process status
+  useEffect(() => {
+    const poll = async () => {
       try {
-        const response = await fetch("/api/build-runner", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode }),
-          signal: abortController.signal,
-        });
-
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          throw new Error(errData.error || `HTTP ${response.status}`);
+        const res = await fetch("/api/build-runner");
+        if (res.ok) {
+          const data: ProcessStatus = await res.json();
+          setProcessStatus(data);
         }
+      } catch {
+        // Ignore
+      }
+    };
 
-        const reader = response.body?.getReader();
-        if (!reader) throw new Error("No response body");
+    // Check immediately
+    poll();
 
+    // Poll every 3 seconds
+    statusPollRef.current = setInterval(poll, 3000);
+
+    return () => {
+      if (statusPollRef.current) clearInterval(statusPollRef.current);
+    };
+  }, []);
+
+  // Connect to SSE stream when process is running or on mount for catch-up
+  useEffect(() => {
+    const logFile =
+      activeLog === "loop" ? "/tmp/oft-loop.log" : "/tmp/oft-watcher.log";
+
+    // Always try to connect — the stream provides catch-up from previous runs
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
+    const connect = async () => {
+      try {
+        const res = await fetch(
+          `/api/build-runner/stream?logFile=${encodeURIComponent(logFile)}&offset=0`,
+          { signal: abortController.signal }
+        );
+
+        if (!res.ok || !res.body) return;
+
+        const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
 
@@ -116,7 +176,6 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
           if (done) break;
 
           buffer += decoder.decode(value, { stream: true });
-
           const events = buffer.split("\n\n");
           buffer = events.pop() || "";
 
@@ -128,25 +187,8 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
 
             try {
               const data = JSON.parse(dataLine.slice(6));
-
-              if (data.type === "stdout" || data.type === "stderr") {
-                setOutput((prev) => [
-                  ...prev,
-                  {
-                    type: data.type,
-                    text: data.text,
-                    timestamp: Date.now(),
-                  },
-                ]);
-              } else if (data.type === "exit") {
-                const status = data.code === 0 ? "completed" : "failed";
-                addSystemLine(
-                  `Build ${status} with exit code ${data.code}`
-                );
-                // Refresh build history after build completes
-                refreshLogs();
-              } else if (data.type === "error") {
-                addSystemLine(`Error: ${data.text}`);
+              if (data.type === "output" && data.text) {
+                terminalRef.current?.write(data.text);
               }
             } catch {
               // Ignore parse errors
@@ -154,25 +196,134 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
           }
         }
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-          addSystemLine("Build cancelled by user.");
-        } else {
-          addSystemLine(
-            `Build error: ${err instanceof Error ? err.message : "Unknown error"}`
+        if (err instanceof Error && err.name === "AbortError") return;
+        // Connection error — will reconnect on next status change
+      }
+    };
+
+    // Clear terminal for the new log source
+    terminalRef.current?.clear();
+    terminalRef.current?.writeln(
+      `\x1b[90m--- Viewing ${activeLog} output ---\x1b[0m`
+    );
+
+    connect();
+
+    return () => {
+      abortController.abort();
+      abortControllerRef.current = null;
+    };
+  }, [activeLog]);
+
+  const startBuild = useCallback(
+    async (mode: "next" | "all") => {
+      if (processStatus.loop.running) return;
+
+      // Clear terminal and set to loop view
+      terminalRef.current?.clear();
+      terminalRef.current?.writeln(
+        `\x1b[33m--- Starting build: ${mode === "next" ? "Run Next Task" : "Run All Eligible"} ---\x1b[0m`
+      );
+      setActiveLog("loop");
+
+      try {
+        const response = await fetch("/api/build-runner", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode }),
+        });
+
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          terminalRef.current?.writeln(
+            `\x1b[31mError: ${errData.error || `HTTP ${response.status}`}\x1b[0m`
           );
+          return;
         }
-      } finally {
-        setIsRunning(false);
-        abortControllerRef.current = null;
+
+        const { pid, logFile } = await response.json();
+        terminalRef.current?.writeln(
+          `\x1b[32mProcess started (PID: ${pid})\x1b[0m`
+        );
+
+        // Reconnect stream to the new log file
+        abortControllerRef.current?.abort();
+        const abortController = new AbortController();
+        abortControllerRef.current = abortController;
+
+        const res = await fetch(
+          `/api/build-runner/stream?logFile=${encodeURIComponent(logFile)}&offset=0`,
+          { signal: abortController.signal }
+        );
+
+        if (!res.ok || !res.body) return;
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split("\n\n");
+          buffer = events.pop() || "";
+
+          for (const event of events) {
+            const dataLine = event
+              .split("\n")
+              .find((l) => l.startsWith("data: "));
+            if (!dataLine) continue;
+
+            try {
+              const data = JSON.parse(dataLine.slice(6));
+              if (data.type === "output" && data.text) {
+                terminalRef.current?.write(data.text);
+              }
+            } catch {
+              // Ignore
+            }
+          }
+        }
+
+        // Stream ended — refresh build history
+        refreshLogs();
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        terminalRef.current?.writeln(
+          `\x1b[31mBuild error: ${err instanceof Error ? err.message : "Unknown error"}\x1b[0m`
+        );
       }
     },
-    [isRunning, addSystemLine]
+    [processStatus.loop.running]
   );
 
-  const cancelBuild = useCallback(async () => {
-    abortControllerRef.current?.abort();
+  const killProcessByName = useCallback(
+    async (name: "loop" | "watcher") => {
+      try {
+        await fetch(`/api/build-runner?process=${name}`, { method: "DELETE" });
+        terminalRef.current?.writeln(
+          `\x1b[33m--- ${name} stopped ---\x1b[0m`
+        );
+      } catch {
+        // Ignore
+      }
+    },
+    []
+  );
+
+  const startWatcher = useCallback(async () => {
     try {
-      await fetch("/api/build-runner", { method: "DELETE" });
+      const response = await fetch("/api/build-runner?process=watcher", {
+        method: "POST",
+      });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        terminalRef.current?.writeln(
+          `\x1b[31mFailed to start watcher: ${errData.error || `HTTP ${response.status}`}\x1b[0m`
+        );
+      }
     } catch {
       // Ignore
     }
@@ -222,7 +373,10 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
     switch (status) {
       case "success":
         return (
-          <Badge variant="secondary" className="bg-green-900/50 text-green-400 border-green-800 text-[10px] px-1.5 py-0">
+          <Badge
+            variant="secondary"
+            className="bg-green-900/50 text-green-400 border-green-800 text-[10px] px-1.5 py-0"
+          >
             Success
           </Badge>
         );
@@ -250,13 +404,19 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
   const resultIcon = (status: string) => {
     switch (status) {
       case "success":
-        return <CheckCircle2 className="h-3.5 w-3.5 text-green-400 shrink-0" />;
+        return (
+          <CheckCircle2 className="h-3.5 w-3.5 text-green-400 shrink-0" />
+        );
       case "failed":
         return <XCircle className="h-3.5 w-3.5 text-red-400 shrink-0" />;
       case "in_progress":
-        return <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-400 shrink-0" />;
+        return (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-400 shrink-0" />
+        );
       default:
-        return <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />;
+        return (
+          <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+        );
     }
   };
 
@@ -267,7 +427,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         {/* Header */}
         <div className="h-14 border-b px-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <Terminal className="h-5 w-5 text-muted-foreground" />
+            <TerminalIcon className="h-5 w-5 text-muted-foreground" />
             <div>
               <h1 className="text-sm font-semibold">Build Runner</h1>
               <p className="text-xs text-muted-foreground">
@@ -277,21 +437,21 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            {isRunning ? (
+            {processStatus.loop.running ? (
               <Button
                 variant="destructive"
                 size="sm"
-                onClick={cancelBuild}
+                onClick={() => killProcessByName("loop")}
               >
                 <Square className="h-3.5 w-3.5 mr-1.5" />
-                Cancel
+                Stop Loop
               </Button>
             ) : (
               <>
                 <Button
                   size="sm"
                   onClick={() => startBuild("next")}
-                  disabled={isRunning}
+                  disabled={processStatus.loop.running}
                 >
                   <Play className="h-3.5 w-3.5 mr-1.5" />
                   Run Next Task
@@ -300,7 +460,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                   size="sm"
                   variant="secondary"
                   onClick={() => startBuild("all")}
-                  disabled={isRunning}
+                  disabled={processStatus.loop.running}
                 >
                   <Zap className="h-3.5 w-3.5 mr-1.5" />
                   Run All Eligible
@@ -310,53 +470,88 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
           </div>
         </div>
 
-        {/* Terminal */}
-        <div className="flex-1 flex flex-col min-h-0 p-4">
-          <div
-            ref={terminalRef}
-            className="flex-1 bg-black rounded-lg border border-border overflow-y-auto font-mono text-[13px] leading-5 p-4"
-            onScroll={() => {
-              if (!terminalRef.current) return;
-              const { scrollTop, scrollHeight, clientHeight } =
-                terminalRef.current;
-              const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
-              setAutoScroll(isAtBottom);
-            }}
-          >
-            {output.length === 0 ? (
-              <div className="flex items-center justify-center h-full text-muted-foreground/50">
-                <div className="text-center space-y-2">
-                  <Terminal className="h-10 w-10 mx-auto" />
-                  <p className="text-sm">
-                    Ready to run. Click &quot;Run Next Task&quot; or &quot;Run All
-                    Eligible&quot; to start.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              output.map((line, i) => (
-                <div
-                  key={i}
-                  className={`whitespace-pre-wrap break-all ${
-                    line.type === "stderr"
-                      ? "text-red-400"
-                      : line.type === "system"
-                        ? "text-yellow-400 font-semibold"
-                        : "text-green-300"
-                  }`}
+        {/* Process Status Bar */}
+        <div className="h-10 border-b px-4 flex items-center gap-4 bg-muted/20 shrink-0">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground font-medium">Watcher:</span>
+            {processStatus.watcher.running ? (
+              <>
+                <span className="flex items-center gap-1 text-green-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse" />
+                  Running
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => killProcessByName("watcher")}
+                  title="Stop watcher"
                 >
-                  {colorizeAnsi(line.text)}
-                </div>
-              ))
-            )}
-
-            {isRunning && (
-              <div className="flex items-center gap-2 mt-2 text-blue-400">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                <span className="text-xs">Running...</span>
-              </div>
+                  <Square className="h-3 w-3" />
+                </Button>
+              </>
+            ) : (
+              <>
+                <span className="text-muted-foreground">Stopped</span>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={startWatcher}
+                  title="Start watcher"
+                >
+                  <Play className="h-3 w-3" />
+                </Button>
+              </>
             )}
           </div>
+
+          <div className="h-4 w-px bg-border" />
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground font-medium">Loop:</span>
+            {processStatus.loop.running ? (
+              <span className="flex items-center gap-1 text-green-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse" />
+                Running
+                {processStatus.loop.pid && (
+                  <span className="text-muted-foreground">
+                    (PID {processStatus.loop.pid})
+                  </span>
+                )}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Stopped</span>
+            )}
+          </div>
+
+          <div className="flex-1" />
+
+          {/* Log source toggle */}
+          <div className="flex items-center gap-1">
+            <Button
+              variant={activeLog === "loop" ? "secondary" : "ghost"}
+              size="sm"
+              className="h-6 text-[11px] px-2"
+              onClick={() => setActiveLog("loop")}
+            >
+              Loop Log
+            </Button>
+            <Button
+              variant={activeLog === "watcher" ? "secondary" : "ghost"}
+              size="sm"
+              className="h-6 text-[11px] px-2"
+              onClick={() => setActiveLog("watcher")}
+            >
+              Watcher Log
+            </Button>
+          </div>
+        </div>
+
+        {/* Terminal */}
+        <div className="flex-1 min-h-0 p-4">
+          <div
+            ref={terminalContainerRef}
+            className="h-full bg-black rounded-lg border border-border overflow-hidden p-1"
+          />
         </div>
       </div>
 
@@ -455,7 +650,10 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                                 <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                                   Approach
                                 </span>
-                                <SimpleMarkdown content={attempt.approach} className="mt-0.5 text-xs" />
+                                <SimpleMarkdown
+                                  content={attempt.approach}
+                                  className="mt-0.5 text-xs"
+                                />
                               </div>
                             )}
                             {attempt.result && (
@@ -463,7 +661,10 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                                 <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                                   Result
                                 </span>
-                                <SimpleMarkdown content={attempt.result} className="mt-0.5 text-xs" />
+                                <SimpleMarkdown
+                                  content={attempt.result}
+                                  className="mt-0.5 text-xs"
+                                />
                               </div>
                             )}
                             {attempt.details && (
@@ -471,7 +672,10 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                                 <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                                   Details
                                 </span>
-                                <SimpleMarkdown content={attempt.details} className="mt-0.5 text-xs text-muted-foreground" />
+                                <SimpleMarkdown
+                                  content={attempt.details}
+                                  className="mt-0.5 text-xs text-muted-foreground"
+                                />
                               </div>
                             )}
                           </div>
@@ -487,89 +691,4 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       </div>
     </div>
   );
-}
-
-/**
- * Basic ANSI color code to Tailwind class mapping.
- * Strips codes and wraps colored segments in spans.
- */
-function colorizeAnsi(text: string): React.ReactNode {
-  const ansiRegex = /\x1b\[(\d+(?:;\d+)*)m/g;
-
-  if (!ansiRegex.test(text)) return text;
-
-  const parts: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let currentClass = "";
-
-  ansiRegex.lastIndex = 0;
-
-  let match;
-  while ((match = ansiRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      const segment = text.slice(lastIndex, match.index);
-      if (currentClass) {
-        parts.push(
-          <span key={lastIndex} className={currentClass}>
-            {segment}
-          </span>
-        );
-      } else {
-        parts.push(segment);
-      }
-    }
-
-    const codes = match[1].split(";").map(Number);
-    for (const code of codes) {
-      switch (code) {
-        case 0:
-          currentClass = "";
-          break;
-        case 1:
-          currentClass += " font-bold";
-          break;
-        case 31:
-          currentClass = "text-red-400";
-          break;
-        case 32:
-          currentClass = "text-green-400";
-          break;
-        case 33:
-          currentClass = "text-yellow-400";
-          break;
-        case 34:
-          currentClass = "text-blue-400";
-          break;
-        case 35:
-          currentClass = "text-purple-400";
-          break;
-        case 36:
-          currentClass = "text-cyan-400";
-          break;
-        case 37:
-          currentClass = "text-gray-300";
-          break;
-        case 90:
-          currentClass = "text-gray-500";
-          break;
-      }
-    }
-
-    lastIndex = match.index + match[0].length;
-  }
-
-  if (lastIndex < text.length) {
-    const segment = text.slice(lastIndex);
-    if (currentClass) {
-      parts.push(
-        <span key={lastIndex} className={currentClass}>
-          {segment}
-        </span>
-      );
-    } else {
-      parts.push(segment);
-    }
-  }
-
-  return parts.length > 0 ? <>{parts}</> : text;
 }

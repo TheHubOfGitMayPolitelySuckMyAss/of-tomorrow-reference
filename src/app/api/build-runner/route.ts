@@ -1,20 +1,35 @@
-import { spawn, ChildProcess } from "child_process";
 import { resolve } from "path";
 import { devToolRoot, resolveProjectRoot } from "@/lib/paths";
+import {
+  spawnDetached,
+  getProcessStatus,
+  killProcess,
+} from "@/lib/process-manager";
 
-// Track active process so we can cancel it
-let activeProcess: ChildProcess | null = null;
+const LOOP_LOG = "/tmp/oft-loop.log";
+const WATCHER_LOG = "/tmp/oft-watcher.log";
 
 /**
  * POST /api/build-runner
  *
- * Spawns `tsx src/loop.ts` with the given mode and streams stdout/stderr
- * back to the client via Server-Sent Events.
+ * Spawns `tsx src/loop.ts` as a detached process that writes to a log file.
+ * Auto-starts the watcher first if not running.
+ * Returns immediately with {pid, logFile}.
  *
  * Body: { mode: "next" | "all", maxParallel?: number, model?: string, dryRun?: boolean }
+ * Query: ?process=watcher to start watcher independently
  */
 export async function POST(request: Request): Promise<Response> {
-  if (activeProcess && !activeProcess.killed) {
+  const url = new URL(request.url);
+  const processType = url.searchParams.get("process");
+
+  if (processType === "watcher") {
+    return startWatcher();
+  }
+
+  const status = getProcessStatus();
+
+  if (status.loop.running) {
     return Response.json(
       { error: "A build is already running. Cancel it first." },
       { status: 409 }
@@ -36,9 +51,15 @@ export async function POST(request: Request): Promise<Response> {
 
   const projectRoot = resolveProjectRoot();
   const toolRoot = devToolRoot();
-  const loopScript = resolve(toolRoot, "src", "loop.ts");
 
-  const args = [loopScript];
+  // Auto-start watcher if not running
+  if (!status.watcher.running) {
+    startWatcherProcess(toolRoot, projectRoot);
+  }
+
+  // Build loop args
+  const loopScript = resolve(toolRoot, "src", "loop.ts");
+  const args = ["tsx", loopScript];
 
   if (body.mode === "next") {
     args.push("--max-tasks", "1");
@@ -56,97 +77,71 @@ export async function POST(request: Request): Promise<Response> {
     args.push("--dry-run");
   }
 
-  const encoder = new TextEncoder();
-
-  const stream = new ReadableStream({
-    start(controller) {
-      const child = spawn("npx", ["tsx", ...args], {
-        cwd: toolRoot,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: { ...process.env, PROJECT_ROOT: projectRoot },
-      });
-
-      activeProcess = child;
-
-      const sendEvent = (type: string, data: string) => {
-        const lines = data.split("\n");
-        for (const line of lines) {
-          if (line.length === 0) continue;
-          const payload = JSON.stringify({ type, text: line });
-          controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
-        }
-      };
-
-      child.stdout!.on("data", (chunk: Buffer) => {
-        sendEvent("stdout", chunk.toString());
-      });
-
-      child.stderr!.on("data", (chunk: Buffer) => {
-        sendEvent("stderr", chunk.toString());
-      });
-
-      child.on("close", (code) => {
-        const payload = JSON.stringify({
-          type: "exit",
-          code: code ?? -1,
-        });
-        controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
-        controller.close();
-        activeProcess = null;
-      });
-
-      child.on("error", (err) => {
-        const payload = JSON.stringify({
-          type: "error",
-          text: err.message,
-        });
-        controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
-        controller.close();
-        activeProcess = null;
-      });
-
-      // Handle client disconnect
-      request.signal.addEventListener("abort", () => {
-        if (child && !child.killed) {
-          child.kill("SIGTERM");
-          activeProcess = null;
-        }
-      });
-    },
+  const pid = spawnDetached("loop", "npx", args, LOOP_LOG, toolRoot, {
+    PROJECT_ROOT: projectRoot,
   });
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-      Connection: "keep-alive",
-    },
-  });
-}
-
-/**
- * DELETE /api/build-runner
- *
- * Cancels the currently running build process.
- */
-export async function DELETE(): Promise<Response> {
-  if (!activeProcess || activeProcess.killed) {
-    return Response.json({ error: "No active build to cancel" }, { status: 404 });
-  }
-
-  activeProcess.kill("SIGTERM");
-  activeProcess = null;
-
-  return Response.json({ status: "cancelled" });
+  return Response.json({ pid, logFile: LOOP_LOG });
 }
 
 /**
  * GET /api/build-runner
  *
- * Returns whether a build is currently running.
+ * Returns the status of both loop and watcher processes.
  */
 export async function GET(): Promise<Response> {
-  return Response.json({
-    running: activeProcess !== null && !activeProcess.killed,
-  });
+  const status = getProcessStatus();
+  return Response.json(status);
+}
+
+/**
+ * DELETE /api/build-runner
+ *
+ * Kills a process. Query: ?process=loop|watcher (default: loop)
+ */
+export async function DELETE(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const processName = (url.searchParams.get("process") || "loop") as
+    | "loop"
+    | "watcher";
+
+  const killed = killProcess(processName);
+
+  if (!killed) {
+    return Response.json(
+      { error: `No active ${processName} process to cancel` },
+      { status: 404 }
+    );
+  }
+
+  return Response.json({ status: "cancelled", process: processName });
+}
+
+function startWatcherProcess(toolRoot: string, projectRoot: string): number {
+  const watcherScript = resolve(toolRoot, "src", "watcher.ts");
+  const pid = spawnDetached(
+    "watcher",
+    "npx",
+    ["tsx", watcherScript],
+    WATCHER_LOG,
+    toolRoot,
+    { PROJECT_ROOT: projectRoot }
+  );
+  return pid;
+}
+
+function startWatcher(): Response {
+  const status = getProcessStatus();
+  if (status.watcher.running) {
+    return Response.json(
+      { error: "Watcher is already running." },
+      { status: 409 }
+    );
+  }
+
+  const projectRoot = resolveProjectRoot();
+  const toolRoot = devToolRoot();
+  const pid = startWatcherProcess(toolRoot, projectRoot);
+
+  return Response.json({ pid, logFile: WATCHER_LOG });
 }

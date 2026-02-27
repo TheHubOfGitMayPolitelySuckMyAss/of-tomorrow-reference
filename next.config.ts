@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  transpilePackages: ["@xterm/xterm", "@xterm/addon-fit"],
 };
 
 export default nextConfig;
