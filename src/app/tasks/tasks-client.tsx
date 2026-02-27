@@ -179,7 +179,7 @@ export function TasksClient({
   const COL_COUNT = 7;
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
@@ -241,7 +241,7 @@ export function TasksClient({
           <TableHeader>
             <TableRow>
               <TableHead className="w-[70px]">ID</TableHead>
-              <TableHead>Title</TableHead>
+              <TableHead className="max-w-0">Title</TableHead>
               <TableHead className="w-[110px]">Status</TableHead>
               <TableHead className="w-[90px]">Priority</TableHead>
               <TableHead className="w-[160px]">Phase</TableHead>
@@ -280,7 +280,7 @@ export function TasksClient({
                     <TableCell className="font-mono text-xs text-muted-foreground">
                       {t.short_id}
                     </TableCell>
-                    <TableCell className="font-medium">
+                    <TableCell className="font-medium truncate max-w-0">
                       {t.name}
                     </TableCell>
                     <TableCell>

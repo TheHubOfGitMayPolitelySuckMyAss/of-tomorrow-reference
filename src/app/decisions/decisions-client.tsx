@@ -121,7 +121,7 @@ export function DecisionsClient({
   const COL_COUNT = 6;
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
@@ -170,7 +170,7 @@ export function DecisionsClient({
           <TableHeader>
             <TableRow>
               <TableHead className="w-[70px]">ID</TableHead>
-              <TableHead>Statement</TableHead>
+              <TableHead className="max-w-0">Statement</TableHead>
               <TableHead className="w-[110px]">Status</TableHead>
               <TableHead className="w-[80px]">Tasks</TableHead>
               <TableHead className="w-[100px]">Feedback</TableHead>
@@ -207,7 +207,7 @@ export function DecisionsClient({
                     <TableCell className="font-mono text-xs text-muted-foreground">
                       {d.short_id}
                     </TableCell>
-                    <TableCell className="font-medium">
+                    <TableCell className="font-medium truncate max-w-0">
                       {row.statement || d.name}
                     </TableCell>
                     <TableCell>

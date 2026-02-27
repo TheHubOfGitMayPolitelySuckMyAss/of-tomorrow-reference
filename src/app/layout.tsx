@@ -49,7 +49,7 @@ export default function RootLayout({
               <SidebarTrigger className="-ml-1" />
               <Separator orientation="vertical" className="mr-2 !h-4" />
             </header>
-            <div className="flex-1 p-4">
+            <div className="flex-1 p-4 overflow-hidden">
               {children}
             </div>
           </SidebarInset>
