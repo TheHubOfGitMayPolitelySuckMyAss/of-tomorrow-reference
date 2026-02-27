@@ -11,9 +11,11 @@ import {
   FlaskConical,
   Clock,
   FileCode,
+  Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { FixTestsModal } from "./fix-tests-modal";
 import type { TestHealthResult, TestFileResult } from "./actions";
 
 interface TestsClientProps {
@@ -23,6 +25,7 @@ interface TestsClientProps {
 export function TestsClient({ initialResults }: TestsClientProps) {
   const [results, setResults] = useState<TestHealthResult>(initialResults);
   const [isRunning, setIsRunning] = useState(false);
+  const [fixModalOpen, setFixModalOpen] = useState(false);
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(() => {
     // Auto-expand failed files on initial load
     const failed = new Set<string>();
@@ -91,19 +94,30 @@ export function TestsClient({ initialResults }: TestsClientProps) {
           </div>
         </div>
 
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={rerunTests}
-          disabled={isRunning}
-        >
-          {isRunning ? (
-            <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-          ) : (
-            <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
-          )}
-          {isRunning ? "Running..." : "Re-run Tests"}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setFixModalOpen(true)}
+            disabled={results.failed === 0 || isRunning}
+          >
+            <Wrench className="h-3.5 w-3.5 mr-1.5" />
+            Fix Tests
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={rerunTests}
+            disabled={isRunning}
+          >
+            {isRunning ? (
+              <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+            ) : (
+              <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+            )}
+            {isRunning ? "Running..." : "Re-run Tests"}
+          </Button>
+        </div>
       </div>
 
       {/* Summary bar */}
@@ -198,6 +212,19 @@ export function TestsClient({ initialResults }: TestsClientProps) {
           })}
         </p>
       )}
+
+      {/* Fix Tests Modal */}
+      <FixTestsModal
+        open={fixModalOpen}
+        onOpenChange={(open) => {
+          setFixModalOpen(open);
+          // Auto-rerun tests when modal closes to verify fixes
+          if (!open) {
+            rerunTests();
+          }
+        }}
+        results={results}
+      />
     </div>
   );
 }
