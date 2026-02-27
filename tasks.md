@@ -145,7 +145,7 @@ In src/app/tests/fix-tests-modal.tsx: remove the StatusBadge from the DialogTitl
 
 Verify: Open Fix Tests modal. Status badge should be clearly visible and not overlapping or adjacent to the close X button.
 
-- [ ] **T091** — Add click-to-filter on test summary cards
+- [x] **T091** — Add click-to-filter on test summary cards
   - refs: D053
   - Make the Total, Passed, and Failed summary cards on the tests page clickable to filter the test file results.
 
