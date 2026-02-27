@@ -48,6 +48,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [activeLog, setActiveLog] = useState<"loop" | "watcher">("loop");
+  const [maxParallel, setMaxParallel] = useState<number>(5);
 
   const terminalContainerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<import("@xterm/xterm").Terminal | null>(null);
@@ -230,7 +231,9 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         const response = await fetch("/api/build-runner", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode }),
+          body: JSON.stringify(
+            mode === "all" ? { mode, maxParallel } : { mode }
+          ),
         });
 
         if (!response.ok) {
@@ -296,7 +299,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         );
       }
     },
-    [processStatus.loop.running]
+    [processStatus.loop.running, maxParallel]
   );
 
   const killProcessByName = useCallback(
@@ -456,6 +459,22 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                   <Play className="h-3.5 w-3.5 mr-1.5" />
                   Run Next Task
                 </Button>
+                <Select
+                  value={String(maxParallel)}
+                  onValueChange={(v) => setMaxParallel(Number(v))}
+                  disabled={processStatus.loop.running}
+                >
+                  <SelectTrigger className="h-8 w-14 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                      <SelectItem key={n} value={String(n)}>
+                        {n}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Button
                   size="sm"
                   variant="secondary"
