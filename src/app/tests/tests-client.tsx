@@ -26,6 +26,7 @@ export function TestsClient({ initialResults }: TestsClientProps) {
   const [results, setResults] = useState<TestHealthResult>(initialResults);
   const [isRunning, setIsRunning] = useState(false);
   const [fixModalOpen, setFixModalOpen] = useState(false);
+  const [filter, setFilter] = useState<"all" | "passed" | "failed">("all");
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(() => {
     // Auto-expand failed files on initial load
     const failed = new Set<string>();
@@ -126,12 +127,16 @@ export function TestsClient({ initialResults }: TestsClientProps) {
           label="Total"
           value={results.total}
           color="text-foreground"
+          onClick={() => setFilter("all")}
+          active={filter === "all"}
         />
         <SummaryCard
           label="Passed"
           value={results.passed}
           color="text-green-400"
           icon={<CheckCircle2 className="h-3.5 w-3.5 text-green-400" />}
+          onClick={() => setFilter("passed")}
+          active={filter === "passed"}
         />
         <SummaryCard
           label="Failed"
@@ -142,6 +147,8 @@ export function TestsClient({ initialResults }: TestsClientProps) {
               <XCircle className="h-3.5 w-3.5 text-red-400" />
             ) : undefined
           }
+          onClick={() => setFilter("failed")}
+          active={filter === "failed"}
         />
         <SummaryCard
           label="Duration"
@@ -177,9 +184,13 @@ export function TestsClient({ initialResults }: TestsClientProps) {
       )}
 
       {/* Test files */}
-      {!isRunning && results.testFiles.length > 0 && (
+      {!isRunning && results.testFiles.length > 0 && (() => {
+        const filteredFiles = filter === "all"
+          ? results.testFiles
+          : results.testFiles.filter((f) => f.status === filter);
+        return filteredFiles.length > 0 ? (
         <div className="space-y-1">
-          {results.testFiles.map((file) => (
+          {filteredFiles.map((file) => (
             <TestFileSection
               key={file.file}
               file={file}
@@ -189,7 +200,12 @@ export function TestsClient({ initialResults }: TestsClientProps) {
             />
           ))}
         </div>
-      )}
+        ) : (
+        <div className="rounded-md border border-border bg-muted/30 px-4 py-8 text-center text-sm text-muted-foreground">
+          No {filter} test files to display.
+        </div>
+        );
+      })()}
 
       {/* No results */}
       {!isRunning && results.testFiles.length === 0 && results.total === 0 && (
@@ -235,14 +251,23 @@ function SummaryCard({
   value,
   color,
   icon,
+  onClick,
+  active,
 }: {
   label: string;
   value: string | number;
   color: string;
   icon?: React.ReactNode;
+  onClick?: () => void;
+  active?: boolean;
 }) {
   return (
-    <div className="rounded-md border border-border bg-muted/30 px-4 py-3">
+    <div
+      className={`rounded-md border bg-muted/30 px-4 py-3 transition-colors ${
+        onClick ? "cursor-pointer hover:bg-accent/50" : ""
+      } ${active ? "ring-2 ring-primary border-primary" : "border-border"}`}
+      onClick={onClick}
+    >
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
         {icon}
         {label}
