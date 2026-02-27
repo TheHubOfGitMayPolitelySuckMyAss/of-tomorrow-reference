@@ -160,7 +160,7 @@ Fix in src/app/tests/tests-client.tsx:
 
 Verify: Click Failed card — only failed test files shown. Click Passed — only passing files. Click Total — all files. Active card has visual ring/highlight.
 
-- [ ] **T092** — Add max parallel dropdown to Build page
+- [x] **T092** — Add max parallel dropdown to Build page
   - refs: D054
   - Add a dropdown to the Build page to set max parallel agents for Run All Eligible. The API already supports maxParallel in the POST body (src/app/api/build-runner/route.ts lines 39-44, 68-69).
 
