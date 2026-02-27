@@ -45,7 +45,7 @@ Fix:
 4. Update the Recent Activity card rendering to display the new data format — show task short_id, name, status badge (using StatusBadge component), and relative time.
 5. Verify: dashboard Recent Activity updates in real-time when task status changes in the DB.
 
-- [ ] **T086** — Auto-rerun dashboard tests on entity changes
+- [x] **T086** — Auto-rerun dashboard tests on entity changes
   - refs: D048
   - The dashboard test health card fetches once on mount (dashboard-client.tsx lines 168-181) but never updates. When the Supabase Realtime subscription fires for entity changes, tests should re-run.
 
