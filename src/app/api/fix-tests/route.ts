@@ -51,6 +51,7 @@ export async function POST(request: Request): Promise<Response> {
       sessionId,
       "-p",
       body.message,
+      "--verbose",
       "--output-format",
       "stream-json",
     ];
@@ -72,6 +73,7 @@ export async function POST(request: Request): Promise<Response> {
       "--model",
       "claude-opus-4-6",
       "--dangerously-skip-permissions",
+      "--verbose",
       "--output-format",
       "stream-json",
     ];
