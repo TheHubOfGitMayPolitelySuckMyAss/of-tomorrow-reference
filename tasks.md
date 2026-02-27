@@ -136,7 +136,7 @@ Fix:
 
 Verify: Open Fix Tests modal with failing tests, let Claude fix them. When status shows "done", check that tests are already re-running in the background. Close modal — results should already be fresh.
 
-- [ ] **T090** — Reposition status badge in fix-tests modal
+- [x] **T090** — Reposition status badge in fix-tests modal
   - refs: D052
   - The StatusBadge in the Fix Tests modal is positioned with ml-auto in the DialogTitle, placing it directly under the dialog close X button.
 
