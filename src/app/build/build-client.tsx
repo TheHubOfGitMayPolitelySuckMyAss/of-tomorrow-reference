@@ -452,7 +452,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            {processStatus.loop.running ? (
+            {processStatus.loop.running && (
               <Button
                 variant="destructive"
                 size="sm"
@@ -461,47 +461,50 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                 <Square className="h-3.5 w-3.5 mr-1.5" />
                 Stop Loop
               </Button>
-            ) : (
-              <>
-                <Button
-                  size="sm"
-                  onClick={() => startBuild(buildMode)}
-                >
-                  <Play className="h-3.5 w-3.5 mr-1.5" />
-                  Run Build Loop
-                </Button>
+            )}
+            <div className="flex items-center">
+              <Button
+                size="sm"
+                onClick={() => startBuild(buildMode)}
+                disabled={processStatus.loop.running}
+                className="rounded-r-none"
+              >
+                <Play className="h-3.5 w-3.5 mr-1.5" />
+                Run Build Loop
+              </Button>
+              <Select
+                value={buildMode}
+                onValueChange={(v) => setBuildMode(v as "next" | "all")}
+                disabled={processStatus.loop.running}
+              >
+                <SelectTrigger className={`h-8 w-[120px] text-xs border-l-0 ${buildMode === "all" ? "rounded-none" : "rounded-l-none"}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Tasks</SelectItem>
+                  <SelectItem value="next">Next Task</SelectItem>
+                </SelectContent>
+              </Select>
+              {buildMode === "all" && (
                 <Select
-                  value={buildMode}
-                  onValueChange={(v) => setBuildMode(v as "next" | "all")}
+                  value={String(maxParallel)}
+                  onValueChange={(v) => setMaxParallel(Number(v))}
+                  disabled={processStatus.loop.running}
                 >
-                  <SelectTrigger className="h-8 w-[120px] text-xs">
+                  <SelectTrigger className="h-8 w-20 text-xs border-l-0 rounded-l-none">
+                    <span className="text-muted-foreground mr-1">Max:</span>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Tasks</SelectItem>
-                    <SelectItem value="next">Next Task</SelectItem>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                      <SelectItem key={n} value={String(n)}>
+                        {n}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-                {buildMode === "all" && (
-                  <Select
-                    value={String(maxParallel)}
-                    onValueChange={(v) => setMaxParallel(Number(v))}
-                  >
-                    <SelectTrigger className="h-8 w-20 text-xs">
-                      <span className="text-muted-foreground mr-1">Max:</span>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-                        <SelectItem key={n} value={String(n)}>
-                          {n}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </>
-            )}
+              )}
+            </div>
           </div>
         </div>
 
