@@ -1,13 +1,11 @@
 import { resolve } from "path";
-import { devToolRoot, resolveProjectRoot } from "@/lib/paths";
+import { devToolRoot, resolveProjectRoot, logFilePath } from "@/lib/paths";
 import {
   spawnDetached,
   getProcessStatus,
   killProcess,
+  getLogFileSize,
 } from "@/lib/process-manager";
-
-const LOOP_LOG = "/tmp/oft-loop.log";
-const WATCHER_LOG = "/tmp/oft-watcher.log";
 
 /**
  * POST /api/build-runner
@@ -77,21 +75,35 @@ export async function POST(request: Request): Promise<Response> {
     args.push("--dry-run");
   }
 
-  const pid = spawnDetached("loop", "npx", args, LOOP_LOG, toolRoot, {
+  const loopLog = logFilePath("loop");
+  const pid = spawnDetached("loop", "npx", args, loopLog, toolRoot, {
     PROJECT_ROOT: projectRoot,
   });
 
-  return Response.json({ pid, logFile: LOOP_LOG });
+  return Response.json({ pid, logFile: loopLog });
 }
 
 /**
  * GET /api/build-runner
  *
  * Returns the status of both loop and watcher processes.
+ * Includes logFiles paths so the client doesn't hardcode them.
  */
 export async function GET(): Promise<Response> {
   const status = getProcessStatus();
-  return Response.json(status);
+  const loopLogPath = logFilePath("loop");
+  const watcherLogPath = logFilePath("watcher");
+  return Response.json({
+    ...status,
+    logFiles: {
+      loop: loopLogPath,
+      watcher: watcherLogPath,
+    },
+    logSizes: {
+      loop: getLogFileSize(loopLogPath),
+      watcher: getLogFileSize(watcherLogPath),
+    },
+  });
 }
 
 /**
@@ -123,7 +135,7 @@ function startWatcherProcess(toolRoot: string, projectRoot: string): number {
     "watcher",
     "npx",
     ["tsx", watcherScript],
-    WATCHER_LOG,
+    logFilePath("watcher"),
     toolRoot,
     { PROJECT_ROOT: projectRoot }
   );
@@ -142,6 +154,7 @@ function startWatcher(): Response {
   const projectRoot = resolveProjectRoot();
   const toolRoot = devToolRoot();
   const pid = startWatcherProcess(toolRoot, projectRoot);
+  const watcherLog = logFilePath("watcher");
 
-  return Response.json({ pid, logFile: WATCHER_LOG });
+  return Response.json({ pid, logFile: watcherLog });
 }

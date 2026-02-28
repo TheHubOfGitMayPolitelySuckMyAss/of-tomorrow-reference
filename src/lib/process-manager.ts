@@ -8,10 +8,11 @@ import {
   statSync,
   watch,
   closeSync,
+  mkdirSync,
+  renameSync,
 } from "fs";
-import { resolve } from "path";
-
-const PID_FILE = "/tmp/oft-processes.json";
+import { resolve, dirname } from "path";
+import { pidFilePath, logsDir } from "./paths";
 
 export interface ProcessInfo {
   pid: number;
@@ -32,8 +33,9 @@ export interface ProcessStatus {
 
 function readPidFile(): ProcessState {
   try {
-    if (existsSync(PID_FILE)) {
-      return JSON.parse(readFileSync(PID_FILE, "utf-8"));
+    const pidFile = pidFilePath();
+    if (existsSync(pidFile)) {
+      return JSON.parse(readFileSync(pidFile, "utf-8"));
     }
   } catch {
     // Corrupted file — start fresh
@@ -42,7 +44,9 @@ function readPidFile(): ProcessState {
 }
 
 function writePidFile(state: ProcessState): void {
-  writeFileSync(PID_FILE, JSON.stringify(state, null, 2));
+  const pidFile = pidFilePath();
+  mkdirSync(dirname(pidFile), { recursive: true });
+  writeFileSync(pidFile, JSON.stringify(state, null, 2));
 }
 
 function isProcessAlive(pid: number): boolean {
@@ -66,6 +70,20 @@ export function spawnDetached(
   cwd: string,
   env?: Record<string, string | undefined>
 ): number {
+  // Ensure logs directory exists
+  mkdirSync(dirname(logFile), { recursive: true });
+
+  // Rotate existing log to {name}-{epoch}.log
+  if (existsSync(logFile)) {
+    const epoch = Date.now();
+    const base = logFile.replace(/\.log$/, "");
+    try {
+      renameSync(logFile, `${base}-${epoch}.log`);
+    } catch {
+      // If rename fails (e.g., file locked), continue with append
+    }
+  }
+
   const fd = openSync(logFile, "a");
 
   const child = spawn(command, args, {

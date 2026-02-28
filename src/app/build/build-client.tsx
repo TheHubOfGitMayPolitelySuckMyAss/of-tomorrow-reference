@@ -9,8 +9,6 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
-  RotateCcw,
-  Zap,
   ChevronDown,
   ChevronRight,
   Filter,
@@ -37,7 +35,11 @@ type StatusFilter = "all" | "success" | "failed" | "in_progress";
 interface ProcessStatus {
   loop: { running: boolean; pid?: number; logFile?: string; startedAt?: number };
   watcher: { running: boolean; pid?: number; logFile?: string; startedAt?: number };
+  logFiles?: { loop: string; watcher: string };
+  logSizes?: { loop: number; watcher: number };
 }
+
+const TAIL_BYTES = 100_000; // ~100KB, roughly 1000 lines
 
 export function BuildClient({ initialLogs }: BuildClientProps) {
   const [logs, setLogs] = useState<TaskBuildLog[]>(initialLogs);
@@ -49,12 +51,16 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [activeLog, setActiveLog] = useState<"loop" | "watcher">("loop");
   const [maxParallel, setMaxParallel] = useState<number>(5);
+  const [buildMode, setBuildMode] = useState<"next" | "all">("all");
+  const [streamKey, setStreamKey] = useState(0);
+  const [isAtBottom, setIsAtBottom] = useState(true);
 
   const terminalContainerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<import("@xterm/xterm").Terminal | null>(null);
   const fitAddonRef = useRef<import("@xterm/addon-fit").FitAddon | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const statusPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isAtBottomRef = useRef(true);
 
   // Initialize xterm.js
   useEffect(() => {
@@ -74,7 +80,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         cursorBlink: false,
         cursorStyle: "underline",
         disableStdin: true,
-        scrollback: 10000,
+        scrollback: 2000,
         fontSize: 13,
         fontFamily: "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace",
         theme: {
@@ -91,6 +97,14 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       fitAddon.fit();
 
       terminal.writeln("\x1b[90m--- Build Terminal Ready ---\x1b[0m");
+
+      // Track scroll position for jump-to-live
+      terminal.onScroll(() => {
+        const buf = terminal!.buffer.active;
+        const atBottom = buf.viewportY >= buf.baseY;
+        isAtBottomRef.current = atBottom;
+        setIsAtBottom(atBottom);
+      });
 
       terminalRef.current = terminal;
       fitAddonRef.current = fitAddon;
@@ -152,17 +166,20 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
 
   // Connect to SSE stream when process is running or on mount for catch-up
   useEffect(() => {
-    const logFile =
-      activeLog === "loop" ? "/tmp/oft-loop.log" : "/tmp/oft-watcher.log";
+    const logFile = processStatus.logFiles?.[activeLog];
+    if (!logFile) return; // Wait for first status poll to provide paths
 
-    // Always try to connect — the stream provides catch-up from previous runs
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
 
     const connect = async () => {
       try {
+        // Tail last ~100KB instead of reading entire log
+        const totalSize = processStatus.logSizes?.[activeLog] ?? 0;
+        const startOffset = Math.max(0, totalSize - TAIL_BYTES);
+
         const res = await fetch(
-          `/api/build-runner/stream?logFile=${encodeURIComponent(logFile)}&offset=0`,
+          `/api/build-runner/stream?logFile=${encodeURIComponent(logFile)}&offset=${startOffset}`,
           { signal: abortController.signal }
         );
 
@@ -190,20 +207,29 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
               const data = JSON.parse(dataLine.slice(6));
               if (data.type === "output" && data.text) {
                 terminalRef.current?.write(data.text);
+                if (isAtBottomRef.current) {
+                  terminalRef.current?.scrollToBottom();
+                }
               }
             } catch {
               // Ignore parse errors
             }
           }
         }
+        // Stream ended — refresh build history
+        fetchBuildHistory()
+          .then((fresh) => setLogs(fresh))
+          .catch(() => {});
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
         // Connection error — will reconnect on next status change
       }
     };
 
-    // Clear terminal for the new log source
+    // Clear terminal for the new log source and reset scroll state
     terminalRef.current?.clear();
+    setIsAtBottom(true);
+    isAtBottomRef.current = true;
     terminalRef.current?.writeln(
       `\x1b[90m--- Viewing ${activeLog} output ---\x1b[0m`
     );
@@ -214,7 +240,8 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       abortController.abort();
       abortControllerRef.current = null;
     };
-  }, [activeLog]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLog, streamKey, processStatus.logFiles]);
 
   const startBuild = useCallback(
     async (mode: "next" | "all") => {
@@ -244,54 +271,13 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
           return;
         }
 
-        const { pid, logFile } = await response.json();
+        const { pid } = await response.json();
         terminalRef.current?.writeln(
           `\x1b[32mProcess started (PID: ${pid})\x1b[0m`
         );
 
-        // Reconnect stream to the new log file
-        abortControllerRef.current?.abort();
-        const abortController = new AbortController();
-        abortControllerRef.current = abortController;
-
-        const res = await fetch(
-          `/api/build-runner/stream?logFile=${encodeURIComponent(logFile)}&offset=0`,
-          { signal: abortController.signal }
-        );
-
-        if (!res.ok || !res.body) return;
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const events = buffer.split("\n\n");
-          buffer = events.pop() || "";
-
-          for (const event of events) {
-            const dataLine = event
-              .split("\n")
-              .find((l) => l.startsWith("data: "));
-            if (!dataLine) continue;
-
-            try {
-              const data = JSON.parse(dataLine.slice(6));
-              if (data.type === "output" && data.text) {
-                terminalRef.current?.write(data.text);
-              }
-            } catch {
-              // Ignore
-            }
-          }
-        }
-
-        // Stream ended — refresh build history
-        refreshLogs();
+        // Trigger the SSE useEffect to reconnect with clean state
+        setStreamKey((k) => k + 1);
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
         terminalRef.current?.writeln(
@@ -340,6 +326,23 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       // Ignore
     }
   }, []);
+
+  // Auto-poll build history
+  const prevLoopRunningRef = useRef(false);
+  useEffect(() => {
+    const isRunning =
+      processStatus.loop.running || processStatus.watcher.running;
+    const interval = isRunning ? 10_000 : 30_000;
+
+    // Refresh immediately when loop transitions from running → stopped
+    if (prevLoopRunningRef.current && !processStatus.loop.running) {
+      refreshLogs();
+    }
+    prevLoopRunningRef.current = processStatus.loop.running;
+
+    const timer = setInterval(refreshLogs, interval);
+    return () => clearInterval(timer);
+  }, [processStatus.loop.running, processStatus.watcher.running, refreshLogs]);
 
   const toggleExpanded = useCallback((shortId: string) => {
     setExpandedTasks((prev) => {
@@ -453,37 +456,41 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
               <>
                 <Button
                   size="sm"
-                  onClick={() => startBuild("next")}
-                  disabled={processStatus.loop.running}
+                  onClick={() => startBuild(buildMode)}
                 >
                   <Play className="h-3.5 w-3.5 mr-1.5" />
-                  Run Next Task
+                  Run Build Loop
                 </Button>
                 <Select
-                  value={String(maxParallel)}
-                  onValueChange={(v) => setMaxParallel(Number(v))}
-                  disabled={processStatus.loop.running}
+                  value={buildMode}
+                  onValueChange={(v) => setBuildMode(v as "next" | "all")}
                 >
-                  <SelectTrigger className="h-8 w-14 text-xs">
+                  <SelectTrigger className="h-8 w-[120px] text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="all">All Tasks</SelectItem>
+                    <SelectItem value="next">Next Task</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => startBuild("all")}
-                  disabled={processStatus.loop.running}
-                >
-                  <Zap className="h-3.5 w-3.5 mr-1.5" />
-                  Run All Eligible
-                </Button>
+                {buildMode === "all" && (
+                  <Select
+                    value={String(maxParallel)}
+                    onValueChange={(v) => setMaxParallel(Number(v))}
+                  >
+                    <SelectTrigger className="h-8 w-20 text-xs">
+                      <span className="text-muted-foreground mr-1">Max:</span>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                        <SelectItem key={n} value={String(n)}>
+                          {n}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </>
             )}
           </div>
@@ -566,23 +573,31 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         </div>
 
         {/* Terminal */}
-        <div className="flex-1 min-h-0 p-4">
+        <div className="flex-1 min-h-0 p-4 relative">
           <div
             ref={terminalContainerRef}
             className="h-full bg-black rounded-lg border border-border overflow-hidden p-1"
           />
+          {!isAtBottom && (
+            <button
+              onClick={() => {
+                terminalRef.current?.scrollToBottom();
+                setIsAtBottom(true);
+                isAtBottomRef.current = true;
+              }}
+              className="absolute bottom-8 right-8 bg-primary text-primary-foreground text-xs px-3 py-1.5 rounded-full shadow-lg hover:bg-primary/90 transition-colors flex items-center gap-1.5"
+            >
+              <ChevronDown className="h-3 w-3" />
+              Jump to Live
+            </button>
+          )}
         </div>
       </div>
 
       {/* Build History sidebar */}
       <div className="w-80 border-l bg-muted/30 flex flex-col shrink-0">
-        <div className="h-14 border-b px-4 flex items-center justify-between">
+        <div className="h-14 border-b px-4 flex items-center">
           <h2 className="text-sm font-semibold">Build History</h2>
-          <div className="flex items-center gap-1">
-            <Button size="icon-xs" variant="ghost" onClick={refreshLogs}>
-              <RotateCcw className="h-3.5 w-3.5" />
-            </Button>
-          </div>
         </div>
 
         {/* Status filter */}

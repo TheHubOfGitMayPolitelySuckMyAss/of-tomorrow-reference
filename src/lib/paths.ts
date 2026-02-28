@@ -83,6 +83,21 @@ export function buildHistoryPath(taskId: string, slug: string): string {
   return projectPath(".build-history", `${taskId}-${slug}.md`);
 }
 
+/** Path to the .build-history/logs directory. */
+export function logsDir(): string {
+  return projectPath(".build-history", "logs");
+}
+
+/** Path to a specific service log file. */
+export function logFilePath(service: "loop" | "watcher"): string {
+  return projectPath(".build-history", "logs", `${service}.log`);
+}
+
+/** Path to the process state PID file. */
+export function pidFilePath(): string {
+  return projectPath(".build-history", "logs", "processes.json");
+}
+
 /** Path to the worktrees directory. */
 export function worktreesDir(): string {
   return projectPath("worktrees");

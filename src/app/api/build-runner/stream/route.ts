@@ -1,7 +1,9 @@
+import { resolve } from "path";
 import { readLogChunk } from "@/lib/process-manager";
+import { logsDir } from "@/lib/paths";
 
 /**
- * GET /api/build-runner/stream?logFile=/tmp/oft-loop.log&offset=0
+ * GET /api/build-runner/stream?logFile=...&offset=0
  *
  * SSE endpoint that tails a log file from the given byte offset.
  * Sends catch-up data first, then streams new lines as they appear.
@@ -15,8 +17,10 @@ export async function GET(request: Request): Promise<Response> {
     return Response.json({ error: "logFile query param required" }, { status: 400 });
   }
 
-  // Only allow reading from /tmp/oft-*.log files for safety
-  if (!logFile.startsWith("/tmp/oft-") || !logFile.endsWith(".log")) {
+  // Only allow reading from the project's logs directory
+  const resolvedPath = resolve(logFile);
+  const allowedDir = logsDir();
+  if (!resolvedPath.startsWith(allowedDir) || !resolvedPath.endsWith(".log")) {
     return Response.json({ error: "Invalid log file path" }, { status: 400 });
   }
 
