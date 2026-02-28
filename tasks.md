@@ -174,7 +174,7 @@ Fix in src/app/build/build-client.tsx:
 
 Verify: Set max parallel to 3, click Run All Eligible. Check that the API receives maxParallel: 3. Verify the dropdown is disabled while building.
 
-- [ ] **T093** — Consolidate SSE stream into single useEffect
+- [x] **T093** — Consolidate SSE stream into single useEffect
   - refs: D055
   - In build-client.tsx: Add streamKey state counter. Add streamKey to SSE useEffect deps [activeLog, streamKey]. In startBuild: remove duplicate stream connection (lines 252-291), replace with setStreamKey(k => k+1). Move refreshLogs() to useEffect stream-end handler.
 
