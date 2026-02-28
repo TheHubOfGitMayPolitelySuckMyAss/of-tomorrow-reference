@@ -627,7 +627,7 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - refs: D061
   - Change .build-history/logs/.gitignore from ignore-all (*/!.gitignore) to only ignore active logs (loop.log, watcher.log) and runtime PID state (processes.json). Rotated logs (*-{epoch}.log) will then be picked up by git add .build-history/ in the watcher commitSyncState and copyLogToMain functions.
 
-- [ ] **T100** — Add idle timeout to SSE stream endpoint
+- [x] **T100** — Add idle timeout to SSE stream endpoint
   - refs: D062
   - In stream/route.ts: import getProcessStatus, accept process query param, add idleCount counter in the 500ms interval. When idleCount >= 10 (5s idle) and process not running, send done event and close. In build-client.tsx: pass process query param to stream URL.
 
