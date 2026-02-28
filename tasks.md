@@ -178,7 +178,7 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - refs: D055
   - In build-client.tsx: Add streamKey state counter. Add streamKey to SSE useEffect deps [activeLog, streamKey]. In startBuild: remove duplicate stream connection (lines 252-291), replace with setStreamKey(k => k+1). Move refreshLogs() to useEffect stream-end handler.
 
-- [ ] **T094** — Move logs from /tmp to .build-history/logs/
+- [x] **T094** — Move logs from /tmp to .build-history/logs/
   - refs: D056
   - deps: T093
   - paths.ts: Add logsDir(), logFilePath(service), pidFilePath() using projectPath(). process-manager.ts: Replace PID_FILE with pidFilePath(), add mkdirSync and log rotation in spawnDetached(). route.ts: Replace LOOP_LOG/WATCHER_LOG with logFilePath(), add logFiles to GET. stream/route.ts: validate via logsDir(). build-client.tsx: get paths from poll. Add .build-history/logs/.gitignore.
