@@ -174,6 +174,32 @@ Fix in src/app/build/build-client.tsx:
 
 Verify: Set max parallel to 3, click Run All Eligible. Check that the API receives maxParallel: 3. Verify the dropdown is disabled while building.
 
+- [ ] **T093** — Consolidate SSE stream into single useEffect
+  - refs: D055
+  - In build-client.tsx: Add streamKey state counter. Add streamKey to SSE useEffect deps [activeLog, streamKey]. In startBuild: remove duplicate stream connection (lines 252-291), replace with setStreamKey(k => k+1). Move refreshLogs() to useEffect stream-end handler.
+
+- [ ] **T094** — Move logs from /tmp to .build-history/logs/
+  - refs: D056
+  - deps: T093
+  - paths.ts: Add logsDir(), logFilePath(service), pidFilePath() using projectPath(). process-manager.ts: Replace PID_FILE with pidFilePath(), add mkdirSync and log rotation in spawnDetached(). route.ts: Replace LOOP_LOG/WATCHER_LOG with logFilePath(), add logFiles to GET. stream/route.ts: validate via logsDir(). build-client.tsx: get paths from poll. Add .build-history/logs/.gitignore.
+
+- [ ] **T095** — Implement tail offset and jump-to-live button
+  - refs: D057
+  - deps: T094
+  - route.ts: Add logSizes to GET using getLogFileSize(). build-client.tsx: Store logSizes from poll. SSE useEffect: startOffset = max(0, totalSize-100000). Reduce scrollback to 2000. Track isAtBottom via terminal.onScroll (use ref). Only auto-scroll if at bottom. Floating Jump to Live pill button.
+
+- [ ] **T096** — Change sort order in decisions and tasks queries
+  - refs: D058
+  - decisions/actions.ts:78: .order(created_at DESC) -> .order(short_id DESC). tasks/actions.ts:102: .order(short_id ASC) -> .order(short_id DESC).
+
+- [ ] **T097** — Poll build history and auto-refresh on build completion
+  - refs: D059
+  - build-client.tsx: Add useEffect polling fetchBuildHistory() — 10s running, 30s idle. Track prev loop.running in ref, refreshLogs() on true->false. Remove RotateCcw button and import.
+
+- [ ] **T098** — Consolidate build controls into button group
+  - refs: D060
+  - build-client.tsx: Add buildMode state (next|all, default all). Replace buttons with: Run Build Loop button -> startBuild(buildMode), mode Select (All Tasks/Next Task), max parallel Select (1-9, only in all mode). All disabled when running. Remove Zap import.
+
 ---
 
 ## Phase 0 — Setup & Configuration

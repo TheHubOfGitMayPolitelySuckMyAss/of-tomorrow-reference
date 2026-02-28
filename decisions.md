@@ -313,3 +313,39 @@
 **Rationale:** Users need to control agent parallelism from the UI without touching CLI flags. The API already supports the maxParallel parameter — just needs a UI control.
 
 ---
+
+### D055 — Single SSE stream owner for build terminal
+
+**Rationale:** Two simultaneous SSE connections (useEffect + startBuild) cause every line to render twice. AbortController.abort() does not reliably terminate an established ReadableStream reader.
+
+---
+
+### D056 — Log files stored per-project with rotation
+
+**Rationale:** Shared /tmp paths collide when multiple app-builders run on the same machine. Per-project logs also preserve build history.
+
+---
+
+### D057 — Tail last 1000 lines on load with jump-to-live button
+
+**Rationale:** Loading entire logs from offset=0 is slow for long-running builds. Users need a way to return to live output after scrolling up.
+
+---
+
+### D058 — Default sort order is short_id descending
+
+**Rationale:** Newest items should appear on page 1. Tasks currently sort ASC which buries recent work. Consistent short_id DESC across both pages.
+
+---
+
+### D059 — Build history updates automatically without manual refresh
+
+**Rationale:** Users should not have to manually refresh to see new build results during an active session.
+
+---
+
+### D060 — Unified build controls with mode and parallelism dropdowns
+
+**Rationale:** Three separate buttons clutter the header. A single action button with config dropdowns is cleaner.
+
+---
