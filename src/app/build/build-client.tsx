@@ -61,6 +61,8 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
   const abortControllerRef = useRef<AbortController | null>(null);
   const statusPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isAtBottomRef = useRef(true);
+  const processStatusRef = useRef(processStatus);
+  processStatusRef.current = processStatus;
 
   // Initialize xterm.js
   useEffect(() => {
@@ -140,6 +142,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
   }, []);
 
   // Poll process status
+  const logFilesReadyRef = useRef(false);
   useEffect(() => {
     const poll = async () => {
       try {
@@ -147,6 +150,11 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         if (res.ok) {
           const data: ProcessStatus = await res.json();
           setProcessStatus(data);
+          // Trigger initial SSE connection when log file paths first arrive
+          if (data.logFiles && !logFilesReadyRef.current) {
+            logFilesReadyRef.current = true;
+            setStreamKey((k) => k + 1);
+          }
         }
       } catch {
         // Ignore
@@ -166,7 +174,9 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
 
   // Connect to SSE stream when process is running or on mount for catch-up
   useEffect(() => {
-    const logFile = processStatus.logFiles?.[activeLog];
+    // Read from ref to avoid re-triggering on every status poll
+    const status = processStatusRef.current;
+    const logFile = status.logFiles?.[activeLog];
     if (!logFile) return; // Wait for first status poll to provide paths
 
     const abortController = new AbortController();
@@ -175,7 +185,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
     const connect = async () => {
       try {
         // Tail last ~100KB instead of reading entire log
-        const totalSize = processStatus.logSizes?.[activeLog] ?? 0;
+        const totalSize = status.logSizes?.[activeLog] ?? 0;
         const startOffset = Math.max(0, totalSize - TAIL_BYTES);
 
         const res = await fetch(
@@ -240,8 +250,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       abortController.abort();
       abortControllerRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLog, streamKey, processStatus.logFiles]);
+  }, [activeLog, streamKey]);
 
   const startBuild = useCallback(
     async (mode: "next" | "all") => {
