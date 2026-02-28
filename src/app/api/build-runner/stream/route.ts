@@ -1,17 +1,20 @@
 import { resolve } from "path";
-import { readLogChunk } from "@/lib/process-manager";
+import { readLogChunk, getProcessStatus } from "@/lib/process-manager";
 import { logsDir } from "@/lib/paths";
 
 /**
- * GET /api/build-runner/stream?logFile=...&offset=0
+ * GET /api/build-runner/stream?logFile=...&offset=0&process=loop|watcher
  *
  * SSE endpoint that tails a log file from the given byte offset.
  * Sends catch-up data first, then streams new lines as they appear.
+ * When `process` is specified and that process is not running,
+ * closes after 5s of idle (no new data).
  */
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const logFile = url.searchParams.get("logFile");
   const offsetParam = url.searchParams.get("offset");
+  const processName = url.searchParams.get("process") as "loop" | "watcher" | null;
 
   if (!logFile) {
     return Response.json({ error: "logFile query param required" }, { status: 400 });
@@ -51,7 +54,8 @@ export async function GET(request: Request): Promise<Response> {
         offset = initial.newOffset;
       }
 
-      // Poll for new data every 500ms
+      // Poll for new data every 500ms with idle timeout
+      let idleCount = 0;
       const interval = setInterval(() => {
         if (closed) {
           clearInterval(interval);
@@ -61,6 +65,25 @@ export async function GET(request: Request): Promise<Response> {
         if (chunk.data) {
           sendData(chunk.data);
           offset = chunk.newOffset;
+          idleCount = 0;
+        } else {
+          idleCount++;
+        }
+
+        // After 5s idle (10 × 500ms), close if the process is not running
+        if (idleCount >= 10 && processName) {
+          const status = getProcessStatus();
+          if (!status[processName].running) {
+            closed = true;
+            clearInterval(interval);
+            try {
+              const donePayload = JSON.stringify({ type: "done" });
+              controller.enqueue(encoder.encode(`data: ${donePayload}\n\n`));
+              controller.close();
+            } catch {
+              // Controller may already be closed
+            }
+          }
         }
       }, 500);
 

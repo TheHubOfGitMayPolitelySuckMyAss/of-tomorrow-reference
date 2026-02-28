@@ -189,7 +189,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         const startOffset = Math.max(0, totalSize - TAIL_BYTES);
 
         const res = await fetch(
-          `/api/build-runner/stream?logFile=${encodeURIComponent(logFile)}&offset=${startOffset}`,
+          `/api/build-runner/stream?logFile=${encodeURIComponent(logFile)}&offset=${startOffset}&process=${activeLog}`,
           { signal: abortController.signal }
         );
 
@@ -215,6 +215,10 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
 
             try {
               const data = JSON.parse(dataLine.slice(6));
+              if (data.type === "done") {
+                // Server closed stream after idle timeout
+                break;
+              }
               if (data.type === "output" && data.text) {
                 terminalRef.current?.write(data.text);
                 if (isAtBottomRef.current) {
