@@ -183,7 +183,7 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - deps: T093
   - paths.ts: Add logsDir(), logFilePath(service), pidFilePath() using projectPath(). process-manager.ts: Replace PID_FILE with pidFilePath(), add mkdirSync and log rotation in spawnDetached(). route.ts: Replace LOOP_LOG/WATCHER_LOG with logFilePath(), add logFiles to GET. stream/route.ts: validate via logsDir(). build-client.tsx: get paths from poll. Add .build-history/logs/.gitignore.
 
-- [ ] **T095** — Implement tail offset and jump-to-live button
+- [x] **T095** — Implement tail offset and jump-to-live button
   - refs: D057
   - deps: T094
   - route.ts: Add logSizes to GET using getLogFileSize(). build-client.tsx: Store logSizes from poll. SSE useEffect: startOffset = max(0, totalSize-100000). Reduce scrollback to 2000. Track isAtBottom via terminal.onScroll (use ref). Only auto-scroll if at bottom. Floating Jump to Live pill button.
