@@ -59,7 +59,6 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
   const terminalRef = useRef<import("@xterm/xterm").Terminal | null>(null);
   const fitAddonRef = useRef<import("@xterm/addon-fit").FitAddon | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const statusPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isAtBottomRef = useRef(true);
   const processStatusRef = useRef(processStatus);
   processStatusRef.current = processStatus;
@@ -141,9 +140,12 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Poll process status
+  // Poll process status with adaptive interval: 3s when running, 30s when idle
   const logFilesReadyRef = useRef(false);
   useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
     const poll = async () => {
       try {
         const res = await fetch("/api/build-runner");
@@ -155,20 +157,26 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
             logFilesReadyRef.current = true;
             setStreamKey((k) => k + 1);
           }
+          // Schedule next poll: 3s when running, 30s when idle
+          if (!cancelled) {
+            const isRunning = data.loop.running || data.watcher.running;
+            timeoutId = setTimeout(poll, isRunning ? 3_000 : 30_000);
+          }
         }
       } catch {
-        // Ignore
+        // On error, retry at idle rate
+        if (!cancelled) {
+          timeoutId = setTimeout(poll, 30_000);
+        }
       }
     };
 
     // Check immediately
     poll();
 
-    // Poll every 3 seconds
-    statusPollRef.current = setInterval(poll, 3000);
-
     return () => {
-      if (statusPollRef.current) clearInterval(statusPollRef.current);
+      cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
     };
   }, []);
 
@@ -340,12 +348,11 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
     }
   }, []);
 
-  // Auto-poll build history
+  // Auto-poll build history — only while a process is running
   const prevLoopRunningRef = useRef(false);
   useEffect(() => {
     const isRunning =
       processStatus.loop.running || processStatus.watcher.running;
-    const interval = isRunning ? 10_000 : 30_000;
 
     // Refresh immediately when loop transitions from running → stopped
     if (prevLoopRunningRef.current && !processStatus.loop.running) {
@@ -353,7 +360,10 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
     }
     prevLoopRunningRef.current = processStatus.loop.running;
 
-    const timer = setInterval(refreshLogs, interval);
+    // Only poll while a process is running
+    if (!isRunning) return;
+
+    const timer = setInterval(refreshLogs, 10_000);
     return () => clearInterval(timer);
   }, [processStatus.loop.running, processStatus.watcher.running, refreshLogs]);
 
