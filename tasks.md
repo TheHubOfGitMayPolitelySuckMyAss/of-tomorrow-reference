@@ -196,7 +196,7 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - refs: D059
   - build-client.tsx: Add useEffect polling fetchBuildHistory() — 10s running, 30s idle. Track prev loop.running in ref, refreshLogs() on true->false. Remove RotateCcw button and import.
 
-- [ ] **T098** — Consolidate build controls into button group
+- [x] **T098** — Consolidate build controls into button group
   - refs: D060
   - build-client.tsx: Add buildMode state (next|all, default all). Replace buttons with: Run Build Loop button -> startBuild(buildMode), mode Select (All Tasks/Next Task), max parallel Select (1-9, only in all mode). All disabled when running. Remove Zap import.
 
