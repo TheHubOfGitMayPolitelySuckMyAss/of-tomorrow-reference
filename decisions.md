@@ -355,3 +355,9 @@
 **Rationale:** Rotated logs (*-*.log) are closed files created at process spawn time — they never change after creation, so they are safe to track and will not cause worktree merge conflicts. Active logs (loop.log, watcher.log) are being written to by running processes and processes.json contains ephemeral PID state — both change frequently and would conflict during worktree merges.
 
 ---
+
+### D062 — Close SSE stream after idle period when process is not running
+
+**Rationale:** The SSE stream endpoint polls the log file every 500ms indefinitely. Once the loop/watcher process exits, no new data will appear, but the stream keeps running — generating ~2 requests/second of useless I/O. Adding an idle timeout with process-awareness lets the server close the connection cleanly.
+
+---
