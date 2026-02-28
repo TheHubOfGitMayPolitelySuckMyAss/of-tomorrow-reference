@@ -620,3 +620,11 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - End-to-end verification: (1) All dashboard cards link to correct pages with correct filters. (2) Task and decision modals open/close with Escape, cross-links work within modals (task to decision to task navigation). (3) Sync status indicator shows correct state and refreshes on click. (4) Add Task/Decision and Bulk Add modals parse, validate, and save correctly. (5) Build History panel shows accurate data from .build-history/ directory. (6) Tests page loads and displays results. (7) Responsive behavior: test at 1440px and 1280px — six dashboard cards should wrap gracefully if needed, modals should be properly sized. (8) Run npm test and npm run build to confirm no regressions.
 
 ---
+
+## Phase 10 — Build Terminal & UI
+
+- [ ] **T099** — Update .build-history/logs/.gitignore to track rotated logs
+  - refs: D061
+  - Change .build-history/logs/.gitignore from ignore-all (*/!.gitignore) to only ignore active logs (loop.log, watcher.log) and runtime PID state (processes.json). Rotated logs (*-{epoch}.log) will then be picked up by git add .build-history/ in the watcher commitSyncState and copyLogToMain functions.
+
+---

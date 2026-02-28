@@ -349,3 +349,9 @@
 **Rationale:** Three separate buttons clutter the header. A single action button with config dropdowns is cleaner.
 
 ---
+
+### D061 — Track rotated build logs, ignore active logs and PID state
+
+**Rationale:** Rotated logs (*-*.log) are closed files created at process spawn time — they never change after creation, so they are safe to track and will not cause worktree merge conflicts. Active logs (loop.log, watcher.log) are being written to by running processes and processes.json contains ephemeral PID state — both change frequently and would conflict during worktree merges.
+
+---
