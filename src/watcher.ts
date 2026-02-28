@@ -261,11 +261,14 @@ async function mergeToMain(
     const allConflicted = parseConflictedFiles(statusOutput);
 
     if (allConflicted.length === 0) {
-      // Merge failed but no conflicts (maybe other issue) — commit if possible
-      console.log(`[watcher] ${taskId}: no conflicted files found, attempting commit...`);
+      // Git auto-merged content but merge isn't committed yet.
+      // Stage all modified files and commit.
+      console.log(`[watcher] ${taskId}: no conflict markers, auto-merged files detected`);
       console.log(`[watcher] ${taskId}: git status: ${statusOutput.trim().slice(0, 500)}`);
       try {
+        execSync("git add -A", { cwd: mainRoot, stdio: "pipe" });
         execSync("git commit --no-edit", { cwd: mainRoot, stdio: "pipe" });
+        console.log(`[watcher] ${taskId}: auto-merged files committed`);
         return true;
       } catch {
         try { execSync("git merge --abort", { cwd: mainRoot, stdio: "pipe" }); } catch {}
