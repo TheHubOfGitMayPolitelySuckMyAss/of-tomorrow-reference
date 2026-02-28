@@ -188,7 +188,7 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - deps: T094
   - route.ts: Add logSizes to GET using getLogFileSize(). build-client.tsx: Store logSizes from poll. SSE useEffect: startOffset = max(0, totalSize-100000). Reduce scrollback to 2000. Track isAtBottom via terminal.onScroll (use ref). Only auto-scroll if at bottom. Floating Jump to Live pill button.
 
-- [ ] **T096** — Change sort order in decisions and tasks queries
+- [x] **T096** — Change sort order in decisions and tasks queries
   - refs: D058
   - decisions/actions.ts:78: .order(created_at DESC) -> .order(short_id DESC). tasks/actions.ts:102: .order(short_id ASC) -> .order(short_id DESC).
 
