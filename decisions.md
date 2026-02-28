@@ -361,3 +361,9 @@
 **Rationale:** The SSE stream endpoint polls the log file every 500ms indefinitely. Once the loop/watcher process exits, no new data will appear, but the stream keeps running — generating ~2 requests/second of useless I/O. Adding an idle timeout with process-awareness lets the server close the connection cleanly.
 
 ---
+
+### D063 — Reduce polling to near-zero when build page is idle
+
+**Rationale:** When no process is running, the build page generates ~22 requests/minute (3s status poll + 30s history poll). Status polling should ramp from 3s to 30s when idle. Build history polling should stop entirely until a build starts.
+
+---

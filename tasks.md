@@ -631,4 +631,8 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - refs: D062
   - In stream/route.ts: import getProcessStatus, accept process query param, add idleCount counter in the 500ms interval. When idleCount >= 10 (5s idle) and process not running, send done event and close. In build-client.tsx: pass process query param to stream URL.
 
+- [ ] **T101** — Implement adaptive polling intervals on build page
+  - refs: D063
+  - In build-client.tsx: (1) Replace fixed 3s setInterval status poll with recursive setTimeout — 3s when running, 30s when idle. (2) Build history poll: only create interval while isRunning, return early when idle. Keep the running→stopped transition refresh.
+
 ---
