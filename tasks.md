@@ -192,7 +192,7 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - refs: D058
   - decisions/actions.ts:78: .order(created_at DESC) -> .order(short_id DESC). tasks/actions.ts:102: .order(short_id ASC) -> .order(short_id DESC).
 
-- [ ] **T097** — Poll build history and auto-refresh on build completion
+- [x] **T097** — Poll build history and auto-refresh on build completion
   - refs: D059
   - build-client.tsx: Add useEffect polling fetchBuildHistory() — 10s running, 30s idle. Track prev loop.running in ref, refreshLogs() on true->false. Remove RotateCcw button and import.
 
