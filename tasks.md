@@ -200,7 +200,7 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - refs: D060
   - build-client.tsx: Add buildMode state (next|all, default all). Replace buttons with: Run Build Loop button -> startBuild(buildMode), mode Select (All Tasks/Next Task), max parallel Select (1-9, only in all mode). All disabled when running. Remove Zap import.
 
-- [ ] **T102** — Implement configurable test directories
+- [x] **T102** — Implement configurable test directories
   - refs: D064
   - Add optional test_dirs field to ProjectConfig in config.ts. Add getTestDirs() helper that resolves paths relative to project root, defaulting to [] when unset. Update test-runner.ts executeTests() to pass configured dirs to vitest. Update AGENTS.md test instructions.
 
