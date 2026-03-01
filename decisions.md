@@ -367,3 +367,9 @@
 **Rationale:** When no process is running, the build page generates ~22 requests/minute (3s status poll + 30s history poll). Status polling should ramp from 3s to 30s when idle. Build history polling should stop entirely until a build starts.
 
 ---
+
+### D064 — Configurable test directories in project config
+
+**Rationale:** Different projects organize tests differently — some at root, some in src/, some across multiple directories like plugins/, server/, client/. The app-builder needs to support all layouts since it runs as a submodule across projects.
+
+---
