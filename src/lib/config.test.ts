@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { getConfig, resetConfigCache } from "./config";
+import { getConfig, getTestDirs, resetConfigCache } from "./config";
 import { writeFileSync, mkdirSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
@@ -49,5 +49,29 @@ describe("config", () => {
     resetConfigCache();
     process.env.PROJECT_ROOT = "/nonexistent";
     expect(() => getConfig()).toThrow("Failed to read config");
+  });
+
+  describe("getTestDirs", () => {
+    it("returns empty array when test_dirs is not set", () => {
+      const dirs = getTestDirs();
+      expect(dirs).toEqual([]);
+    });
+
+    it("returns empty array when test_dirs is empty", () => {
+      resetConfigCache();
+      writeFileSync(configPath, JSON.stringify({ ...testConfig, test_dirs: [] }));
+      const dirs = getTestDirs();
+      expect(dirs).toEqual([]);
+    });
+
+    it("resolves test_dirs relative to project root", () => {
+      resetConfigCache();
+      writeFileSync(configPath, JSON.stringify({ ...testConfig, test_dirs: ["src", "tests"] }));
+      const dirs = getTestDirs();
+      expect(dirs).toEqual([
+        join(testDir, "src"),
+        join(testDir, "tests"),
+      ]);
+    });
   });
 });

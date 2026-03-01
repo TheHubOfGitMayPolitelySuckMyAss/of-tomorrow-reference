@@ -110,6 +110,7 @@ Inside the worktree, create or update `.build-history/T{number}-{slug}.md`:
 1. Implement in the worktree
 2. Write tests (Vitest for logic)
 3. Run tests: `npm test`
+   - The test runner respects `test_dirs` in `.oftomorrow/config.json` to scope which directories vitest searches. If unset, vitest uses its default config.
 4. Verify UI if applicable: `npm run dev`
 
 ## After Implementation

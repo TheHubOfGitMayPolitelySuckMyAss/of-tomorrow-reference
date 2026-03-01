@@ -1,6 +1,7 @@
 import { execFile } from "child_process";
 import { resolve, relative } from "path";
 import { resolveProjectRoot } from "@/lib/paths";
+import { getTestDirs } from "@/lib/config";
 
 export interface TestResult {
   name: string;
@@ -33,11 +34,12 @@ function executeTests(): Promise<TestHealthResult> {
   return new Promise((resolvePromise) => {
     const projectRoot = resolveProjectRoot();
     const vitestPath = resolve(projectRoot, "node_modules", ".bin", "vitest");
+    const testDirs = getTestDirs();
     const startTime = Date.now();
 
     execFile(
       vitestPath,
-      ["run", "--reporter=json"],
+      ["run", "--reporter=json", ...testDirs],
       {
         cwd: projectRoot,
         timeout: 120_000,

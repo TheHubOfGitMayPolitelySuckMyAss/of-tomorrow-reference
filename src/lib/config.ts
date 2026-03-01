@@ -14,6 +14,7 @@ export interface ProjectConfig {
   project_id: string;
   project_name: string;
   supabase: SupabaseConfig;
+  test_dirs?: string[];
 }
 
 let cachedConfig: ProjectConfig | null = null;
@@ -39,6 +40,19 @@ export function getConfig(): ProjectConfig {
         `Ensure .oftomorrow/config.json exists. Error: ${error}`
     );
   }
+}
+
+/**
+ * Returns configured test directories resolved relative to the project root.
+ * Defaults to [] when test_dirs is not set in config.
+ */
+export function getTestDirs(): string[] {
+  const config = getConfig();
+  if (!config.test_dirs || config.test_dirs.length === 0) {
+    return [];
+  }
+  const root = resolveProjectRoot();
+  return config.test_dirs.map((dir) => resolve(root, dir));
 }
 
 /** Reset cached config (useful for testing). */
