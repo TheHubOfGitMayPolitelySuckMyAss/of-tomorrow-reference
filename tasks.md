@@ -204,6 +204,36 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - refs: D064
   - Add optional test_dirs field to ProjectConfig in config.ts. Add getTestDirs() helper that resolves paths relative to project root, defaulting to [] when unset. Update test-runner.ts executeTests() to pass configured dirs to vitest. Update AGENTS.md test instructions.
 
+- [ ] **T103** — Fix test-runner to discover vitest per test directory
+  - refs: D064
+  - deps: T102
+  - The dashboard shows 0 tests when test_dirs is configured in .oftomorrow/config.json. Root cause: test-runner.ts line 36 resolves vitest from projectRoot/node_modules/.bin/vitest, but the project root often has no node_modules when running as a submodule — vitest is installed inside each test directory's own node_modules.
+
+Fix in src/lib/test-runner.ts:
+
+1. Per-directory vitest execution. When getTestDirs() returns directories, iterate over each and for each:
+   - Resolve vitest from <testDir>/node_modules/.bin/vitest
+   - If not found, walk up to <testDir>/../node_modules/.bin/vitest (monorepo hoisting), then fall back to <projectRoot>/node_modules/.bin/vitest
+   - Set cwd to the test directory so its vitest.config.ts is auto-discovered
+   - Run vitest run --reporter=json (no directory arg needed since cwd + config handles it)
+   - Aggregate numTotalTests, numPassedTests, numFailedTests, and testResults across all directories
+
+2. Preserve existing behavior when test_dirs is unset/empty — fall back to resolving vitest from projectRoot and running with projectRoot as cwd (this is the working case when app-builder builds itself).
+
+3. Surface missing vitest gracefully. If no vitest binary is found for a test directory, skip it with a console.warn rather than silently returning 0.
+
+4. Don't ignore execFile errors entirely. The current code prefixes the error param with _ and ignores it. Instead, check if the error is ENOENT (binary not found) vs a test failure (exit code 1). Exit code 1 with JSON stdout is normal (test failures). ENOENT or other errors should log a warning.
+
+Key files:
+- src/lib/test-runner.ts — executeTests() function (lines 33-122)
+- src/lib/config.ts — getTestDirs() (lines 49-56)
+
+Verification:
+- Configure test_dirs: ["plugin"] in a parent project with vitest in plugin/node_modules
+- Dashboard should show the correct test count
+- Removing test_dirs or pointing to a dir without vitest should still show 0 gracefully (no crash)
+- When test_dirs is unset, behavior is unchanged from current working state
+
 ---
 
 ## Phase 0 — Setup & Configuration
