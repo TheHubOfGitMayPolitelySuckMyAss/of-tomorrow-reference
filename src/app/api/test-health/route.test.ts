@@ -15,6 +15,14 @@ vi.mock("fs", async (importOriginal) => {
   };
 });
 
+vi.mock("@/lib/paths", () => ({
+  resolveProjectRoot: vi.fn(() => "/project"),
+}));
+
+vi.mock("@/lib/config", () => ({
+  getTestDirs: vi.fn(() => []),
+}));
+
 import { execFile } from "child_process";
 import { GET } from "./route";
 
