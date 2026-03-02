@@ -204,7 +204,7 @@ Verify: Set max parallel to 3, click Run All Eligible. Check that the API receiv
   - refs: D064
   - Add optional test_dirs field to ProjectConfig in config.ts. Add getTestDirs() helper that resolves paths relative to project root, defaulting to [] when unset. Update test-runner.ts executeTests() to pass configured dirs to vitest. Update AGENTS.md test instructions.
 
-- [ ] **T103** — Fix test-runner to discover vitest per test directory
+- [x] **T103** — Fix test-runner to discover vitest per test directory
   - refs: D064
   - deps: T102
   - The dashboard shows 0 tests when test_dirs is configured in .oftomorrow/config.json. Root cause: test-runner.ts line 36 resolves vitest from projectRoot/node_modules/.bin/vitest, but the project root often has no node_modules when running as a submodule — vitest is installed inside each test directory's own node_modules.
