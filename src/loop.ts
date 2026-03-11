@@ -540,6 +540,23 @@ export async function runLoop(options: LoopOptions = {}): Promise<void> {
     // Nothing to commit or not a git repo
   }
 
+  // Commit any rotated log files before creating worktrees (D066)
+  try {
+    execSync("git add .build-history/logs/", { cwd: projectPath(), stdio: "pipe" });
+    execSync("git diff --cached --quiet", { cwd: projectPath(), stdio: "pipe" });
+  } catch {
+    // git diff --cached --quiet exits non-zero when there ARE staged changes
+    try {
+      execSync(
+        'git commit -m "chore: commit rotated build logs"',
+        { cwd: projectPath(), stdio: "pipe" }
+      );
+      console.log("[loop] Committed rotated build logs");
+    } catch {
+      // Commit failed or nothing to commit
+    }
+  }
+
   let totalSpawned = 0;
   let iteration = 0;
 
