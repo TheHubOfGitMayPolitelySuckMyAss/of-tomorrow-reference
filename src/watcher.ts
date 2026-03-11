@@ -4,7 +4,7 @@ import { resolve } from "path";
 import { pushSync } from "./sync/push";
 import { pullSync } from "./sync/pull";
 import { worktreesDir, projectPath, buildHistoryDir } from "./lib/paths";
-import { parseResult } from "./lib/log-parser";
+import { parseResult, normalizeResultLine } from "./lib/log-parser";
 
 const AUTO_RESOLVE_MAX_TURNS = 10;
 const TSC_TIMEOUT_MS = 60_000;
@@ -209,10 +209,35 @@ async function processWorktree(status: WorktreeStatus): Promise<void> {
 }
 
 /**
+ * Normalize the result line in a worktree's log file to canonical format (D067).
+ */
+function normalizeWorktreeLog(wtPath: string, taskId: string): void {
+  const wtLogsDir = resolve(wtPath, ".build-history");
+  if (!existsSync(wtLogsDir)) return;
+
+  const logFiles = readdirSync(wtLogsDir).filter(
+    (f) => f.startsWith(taskId) && f.endsWith(".md")
+  );
+  if (logFiles.length === 0) return;
+
+  const logPath = resolve(wtLogsDir, logFiles[0]);
+  const content = readFileSync(logPath, "utf-8");
+  const normalized = normalizeResultLine(content);
+
+  if (normalized !== content) {
+    writeFileSync(logPath, normalized);
+    console.log(`[watcher] ${taskId}: normalized result line in ${logFiles[0]}`);
+  }
+}
+
+/**
  * Stage and commit all changes in the worktree.
  */
 function commitWorktreeChanges(wtPath: string, taskId: string, result: string): void {
   try {
+    // Normalize result format in log file before staging (D067)
+    normalizeWorktreeLog(wtPath, taskId);
+
     // Stage all changes
     execSync("git add -A", { cwd: wtPath, stdio: "pipe" });
     unstageWorktreeSymlinks(wtPath);
