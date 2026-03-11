@@ -64,6 +64,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
   const [watcherStreamKey, setWatcherStreamKey] = useState(0);
   const [loopIsAtBottom, setLoopIsAtBottom] = useState(true);
   const [watcherIsAtBottom, setWatcherIsAtBottom] = useState(true);
+  const [initializing, setInitializing] = useState(true);
 
   // Loop terminal refs
   const loopRefs: TerminalRefs = {
@@ -195,6 +196,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       if (res.ok) {
         const data: ProcessStatus = await res.json();
         setProcessStatus(data);
+        setInitializing(false);
         if (data.logFiles && !logFilesReadyRef.current) {
           logFilesReadyRef.current = true;
           setLoopStreamKey((k) => k + 1);
@@ -558,6 +560,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                 variant="destructive"
                 size="sm"
                 onClick={() => killProcessByName("loop")}
+                disabled={initializing}
               >
                 <Square className="h-3.5 w-3.5 mr-1.5" />
                 Stop Loop
@@ -567,7 +570,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
               <Button
                 size="sm"
                 onClick={() => startBuild(buildMode)}
-                disabled={processStatus.loop.running}
+                disabled={initializing || processStatus.loop.running}
                 className="rounded-r-none"
               >
                 <Play className="h-3.5 w-3.5 mr-1.5" />
@@ -576,7 +579,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
               <Select
                 value={buildMode}
                 onValueChange={(v) => setBuildMode(v as "next" | "all")}
-                disabled={processStatus.loop.running}
+                disabled={initializing || processStatus.loop.running}
               >
                 <SelectTrigger className={`h-8 w-[120px] text-xs border-l-0 ${buildMode === "all" ? "rounded-none" : "rounded-l-none"}`}>
                   <SelectValue />
@@ -590,7 +593,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                 <Select
                   value={String(maxParallel)}
                   onValueChange={(v) => setMaxParallel(Number(v))}
-                  disabled={processStatus.loop.running}
+                  disabled={initializing || processStatus.loop.running}
                 >
                   <SelectTrigger className="h-8 w-20 text-xs border-l-0 rounded-l-none">
                     <span className="text-muted-foreground mr-1">Max:</span>
@@ -611,56 +614,65 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
 
         {/* Process Status Bar */}
         <div className="h-10 border-b px-4 flex items-center gap-4 bg-muted/20 shrink-0">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-muted-foreground font-medium">Loop:</span>
-            {processStatus.loop.running ? (
-              <span className="flex items-center gap-1 text-green-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse" />
-                Running
-                {processStatus.loop.pid && (
-                  <span className="text-muted-foreground">
-                    (PID {processStatus.loop.pid})
+          {initializing ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>Checking process status…</span>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground font-medium">Loop:</span>
+                {processStatus.loop.running ? (
+                  <span className="flex items-center gap-1 text-green-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse" />
+                    Running
+                    {processStatus.loop.pid && (
+                      <span className="text-muted-foreground">
+                        (PID {processStatus.loop.pid})
+                      </span>
+                    )}
                   </span>
+                ) : (
+                  <span className="text-muted-foreground">Stopped</span>
                 )}
-              </span>
-            ) : (
-              <span className="text-muted-foreground">Stopped</span>
-            )}
-          </div>
+              </div>
 
-          <div className="h-4 w-px bg-border" />
+              <div className="h-4 w-px bg-border" />
 
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-muted-foreground font-medium">Watcher:</span>
-            {processStatus.watcher.running ? (
-              <>
-                <span className="flex items-center gap-1 text-green-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse" />
-                  Running
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => killProcessByName("watcher")}
-                  title="Stop watcher"
-                >
-                  <Square className="h-3 w-3" />
-                </Button>
-              </>
-            ) : (
-              <>
-                <span className="text-muted-foreground">Stopped</span>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={startWatcher}
-                  title="Start watcher"
-                >
-                  <Play className="h-3 w-3" />
-                </Button>
-              </>
-            )}
-          </div>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground font-medium">Watcher:</span>
+                {processStatus.watcher.running ? (
+                  <>
+                    <span className="flex items-center gap-1 text-green-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse" />
+                      Running
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => killProcessByName("watcher")}
+                      title="Stop watcher"
+                    >
+                      <Square className="h-3 w-3" />
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-muted-foreground">Stopped</span>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={startWatcher}
+                      title="Start watcher"
+                    >
+                      <Play className="h-3 w-3" />
+                    </Button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Split Terminal Area */}
