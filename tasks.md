@@ -694,7 +694,7 @@ File: src/loop.ts (after the pull-sync commit ~line 530)
 
 File: src/app/build/build-client.tsx
 
-- [ ] **T108** — Change default max parallel from 5 to 1
+- [x] **T108** — Change default max parallel from 5 to 1
   - Change the default value of the maxParallel state from 5 to 1 in build-client.tsx line 53: useState<number>(5) to useState<number>(1).
 
 File: src/app/build/build-client.tsx (line 53)
