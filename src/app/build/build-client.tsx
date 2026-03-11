@@ -58,7 +58,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
   });
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [maxParallel, setMaxParallel] = useState<number>(5);
+  const [maxParallel, setMaxParallel] = useState<number>(1);
   const [buildMode, setBuildMode] = useState<"next" | "all">("all");
   const [loopStreamKey, setLoopStreamKey] = useState(0);
   const [watcherStreamKey, setWatcherStreamKey] = useState(0);

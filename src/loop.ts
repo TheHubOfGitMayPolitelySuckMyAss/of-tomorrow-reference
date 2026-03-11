@@ -9,7 +9,7 @@ import { WORKTREE_SYMLINK_EXCLUDES } from "./watcher";
 // --- Constants ---
 
 const LOOP_DELAY_MS = 5000;
-const DEFAULT_MAX_PARALLEL = 5;
+const DEFAULT_MAX_PARALLEL = 1;
 const DEFAULT_MODEL = "claude-opus-4-6";
 const MAX_ATTEMPTS = 3;
 
