@@ -46,3 +46,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Active logs — written by running processes, would cause merge conflicts
+/.build-history/logs/loop.log
+/.build-history/logs/watcher.log
+
+# Ephemeral PID state
+/.build-history/logs/processes.json
