@@ -669,4 +669,49 @@ Verification:
   - refs: D063
   - In build-client.tsx: (1) Replace fixed 3s setInterval status poll with recursive setTimeout — 3s when running, 30s when idle. (2) Build history poll: only create interval while isRunning, return early when idle. Keep the running→stopped transition refresh.
 
+- [ ] **T104** — Fix watcher start button not refreshing UI immediately
+  - refs: D065
+  - The watcher start button (POST /api/build-runner?process=watcher) does not trigger an immediate status refresh. When idle, polling is at 30s intervals, so the UI can take up to 30s to show the green running state. Fix: after the POST returns successfully in startWatcher(), trigger an immediate status poll by calling the GET endpoint and updating processStatus state. Apply the same immediate-poll pattern to killProcessByName() for consistency.
+
+File: src/app/build/build-client.tsx (startWatcher function ~line 326)
+
+- [ ] **T105** — Fix loop log not streaming until page refresh
+  - refs: D065
+  - After clicking Run Build Loop, the SSE stream effect depends on [activeLog, streamKey] but NOT on processStatus. When streamKey increments, the effect runs but processStatus.logFiles.loop is still empty (stale from last poll). The next poll updates logFiles but does not re-trigger the SSE effect because processStatus is not in the dependency array. Fix: either add the logFile path to SSE effect dependencies, or set logFile from the POST response (which returns { pid, logFile }), or trigger streamKey again after the next successful poll that populates logFiles.
+
+File: src/app/build/build-client.tsx (SSE useEffect ~line 184, startBuild ~line 270)
+
+- [ ] **T106** — Commit rotated logs before creating worktrees
+  - refs: D066
+  - In loop.ts, after pull-sync and the sync state commit but before spawning agents and creating worktrees, add a step that stages and commits any new files in .build-history/logs/ (rotated log files like loop-{epoch}.log). This prevents uncommitted rotated logs from causing issues in worktrees. Only commit if there are staged changes. Use the pattern: git add .build-history/logs/ then check git diff --cached --quiet, commit if not quiet.
+
+File: src/loop.ts (after the pull-sync commit ~line 530)
+
+- [ ] **T107** — Split-screen loop and watcher logs on Build page
+  - refs: D065
+  - deps: T104, T105
+  - Replace the single terminal with toggle buttons with a side-by-side split layout. Left column (60% width): loop log terminal. Right column (40% width): watcher log terminal. Each gets its own xterm Terminal instance and its own SSE stream connection. Remove the Loop Log / Watcher Log toggle buttons and the activeLog state. Both terminals are always visible — when a process is not running, show last output or a Not running message. Both streams connect on mount when log files are available. Each terminal independently auto-scrolls. Reuse the existing xterm setup pattern but duplicate it for two instances.
+
+File: src/app/build/build-client.tsx
+
+- [ ] **T108** — Change default max parallel from 5 to 1
+  - Change the default value of the maxParallel state from 5 to 1 in build-client.tsx line 53: useState<number>(5) to useState<number>(1).
+
+File: src/app/build/build-client.tsx (line 53)
+
+- [ ] **T109** — Fix page refresh potentially losing process running state
+  - The initial processStatus state defaults to { loop: { running: false }, watcher: { running: false } }. On page refresh, this causes a brief flash of stopped state before polling recovers. If a user clicks Play during this window, they could start a duplicate process. Fix: add an initializing state (default true) that becomes false after the first successful GET /api/build-runner response. Disable all start/stop buttons while initializing is true. Show a subtle loading indicator on the process status bar during initialization.
+
+File: src/app/build/build-client.tsx
+
+- [ ] **T110** — Make result format parsing more flexible and normalize on merge
+  - refs: D067
+  - Two changes:
+
+1. In log-parser.ts, broaden the regex to also match Result: without bold markers, and handle variations like **Result**: Success (colon outside bold), Result: Success (no bold), **Result:**Success (no space after colon). Keep the existing **Result:** format as primary match. Add test cases for all variants.
+
+2. In watcher.ts, before commitWorktreeChanges stages and commits, read the log file in the worktree .build-history/ directory and check if the last result line matches the canonical **Result:** Success/Failed format. If a result is detected in a non-standard format, rewrite that line to the canonical format in the file, then proceed with the normal commit flow.
+
+Files: src/lib/log-parser.ts, src/watcher.ts
+
 ---

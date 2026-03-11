@@ -373,3 +373,21 @@
 **Rationale:** Different projects organize tests differently — some at root, some in src/, some across multiple directories like plugins/, server/, client/. The app-builder needs to support all layouts since it runs as a submodule across projects.
 
 ---
+
+### D065 — Split-screen terminal for loop and watcher logs
+
+**Rationale:** Switching between loop and watcher logs loses context. A side-by-side view lets users monitor both streams simultaneously without losing sight of either process.
+
+---
+
+### D066 — Commit rotated build logs before worktree creation
+
+**Rationale:** When the loop rotates log files (loop.log to loop-{epoch}.log), the rotated files sit uncommitted. Creating worktrees with uncommitted files in .build-history/logs/ can cause merge conflicts or data loss.
+
+---
+
+### D067 — Flexible result format detection with normalization on merge
+
+**Rationale:** Agents occasionally write result lines that do not match the exact **Result:** Success format (e.g., missing bold markers, different casing, extra whitespace). Broadening parsing prevents missed completions while normalization ensures consistency in committed logs.
+
+---
