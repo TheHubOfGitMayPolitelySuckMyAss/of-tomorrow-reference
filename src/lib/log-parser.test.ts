@@ -45,5 +45,28 @@ describe("log-parser", () => {
 **Result:** Failed — regression`;
       expect(parseResult(content)).toBe("failed");
     });
+
+    // D067: flexible format variants
+    it("detects result with colon outside bold", () => {
+      expect(parseResult("**Result**: Success")).toBe("success");
+    });
+
+    it("detects result with no space after colon", () => {
+      expect(parseResult("**Result:**Success")).toBe("success");
+    });
+
+    it("detects result with no colon", () => {
+      expect(parseResult("**Result** Success")).toBe("success");
+    });
+
+    it("ignores **Result:** appearing mid-line in prose", () => {
+      const content = `## Attempt 1
+**Result:** Success
+
+**Changes:**
+1. Replaced rigid **Result:** regex with a flexible helper.
+2. Added **Result:** <value> normalization.`;
+      expect(parseResult(content)).toBe("success");
+    });
   });
 });
