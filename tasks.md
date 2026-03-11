@@ -687,7 +687,7 @@ File: src/app/build/build-client.tsx (SSE useEffect ~line 184, startBuild ~line 
 
 File: src/loop.ts (after the pull-sync commit ~line 530)
 
-- [ ] **T107** — Split-screen loop and watcher logs on Build page
+- [x] **T107** — Split-screen loop and watcher logs on Build page
   - refs: D065
   - deps: T104, T105
   - Replace the single terminal with toggle buttons with a side-by-side split layout. Left column (60% width): loop log terminal. Right column (40% width): watcher log terminal. Each gets its own xterm Terminal instance and its own SSE stream connection. Remove the Loop Log / Watcher Log toggle buttons and the activeLog state. Both terminals are always visible — when a process is not running, show last output or a Not running message. Both streams connect on mount when log files are available. Each terminal independently auto-scrolls. Reuse the existing xterm setup pattern but duplicate it for two instances.
