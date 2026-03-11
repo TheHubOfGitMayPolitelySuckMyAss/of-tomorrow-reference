@@ -675,7 +675,7 @@ Verification:
 
 File: src/app/build/build-client.tsx (startWatcher function ~line 326)
 
-- [ ] **T105** — Fix loop log not streaming until page refresh
+- [x] **T105** — Fix loop log not streaming until page refresh
   - refs: D065
   - After clicking Run Build Loop, the SSE stream effect depends on [activeLog, streamKey] but NOT on processStatus. When streamKey increments, the effect runs but processStatus.logFiles.loop is still empty (stale from last poll). The next poll updates logFiles but does not re-trigger the SSE effect because processStatus is not in the dependency array. Fix: either add the logFile path to SSE effect dependencies, or set logFile from the POST response (which returns { pid, logFile }), or trigger streamKey again after the next successful poll that populates logFiles.
 
