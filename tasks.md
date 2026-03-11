@@ -669,7 +669,7 @@ Verification:
   - refs: D063
   - In build-client.tsx: (1) Replace fixed 3s setInterval status poll with recursive setTimeout — 3s when running, 30s when idle. (2) Build history poll: only create interval while isRunning, return early when idle. Keep the running→stopped transition refresh.
 
-- [ ] **T104** — Fix watcher start button not refreshing UI immediately
+- [x] **T104** — Fix watcher start button not refreshing UI immediately
   - refs: D065
   - The watcher start button (POST /api/build-runner?process=watcher) does not trigger an immediate status refresh. When idle, polling is at 30s intervals, so the UI can take up to 30s to show the green running state. Fix: after the POST returns successfully in startWatcher(), trigger an immediate status poll by calling the GET endpoint and updating processStatus state. Apply the same immediate-poll pattern to killProcessByName() for consistency.
 
