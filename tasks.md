@@ -699,7 +699,7 @@ File: src/app/build/build-client.tsx
 
 File: src/app/build/build-client.tsx (line 53)
 
-- [ ] **T109** — Fix page refresh potentially losing process running state
+- [x] **T109** — Fix page refresh potentially losing process running state
   - The initial processStatus state defaults to { loop: { running: false }, watcher: { running: false } }. On page refresh, this causes a brief flash of stopped state before polling recovers. If a user clicks Play during this window, they could start a duplicate process. Fix: add an initializing state (default true) that becomes false after the first successful GET /api/build-runner response. Disable all start/stop buttons while initializing is true. Show a subtle loading indicator on the process status bar during initialization.
 
 File: src/app/build/build-client.tsx
