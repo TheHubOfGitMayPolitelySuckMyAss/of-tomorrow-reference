@@ -295,14 +295,34 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
           return;
         }
 
-        const { pid } = await response.json();
+        const { pid, logFile } = await response.json();
         terminalRef.current?.writeln(
           `\x1b[32mProcess started (PID: ${pid})\x1b[0m`
         );
 
-        // Trigger the SSE useEffect to reconnect with clean state
+        // Update processStatus with the logFile from the POST response so the
+        // SSE effect has the path available immediately (without waiting for
+        // the next status poll to populate logFiles).
+        setProcessStatus((prev) => ({
+          ...prev,
+          loop: { ...prev.loop, running: true, pid },
+          logFiles: { loop: logFile, watcher: prev.logFiles?.watcher ?? "" },
+        }));
+        // processStatusRef is updated during render, but the SSE effect reads
+        // it synchronously — set the ref eagerly so the effect sees the path.
+        processStatusRef.current = {
+          ...processStatusRef.current,
+          loop: { ...processStatusRef.current.loop, running: true, pid },
+          logFiles: {
+            loop: logFile,
+            watcher: processStatusRef.current.logFiles?.watcher ?? "",
+          },
+        };
+
+        // Now trigger the SSE useEffect to reconnect with the known logFile
         setStreamKey((k) => k + 1);
-        await fetchStatus();
+        // Fetch full status in background to get accurate sizes, watcher info, etc.
+        fetchStatus();
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
         terminalRef.current?.writeln(
