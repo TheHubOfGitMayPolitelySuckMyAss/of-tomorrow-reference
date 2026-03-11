@@ -140,34 +140,37 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Poll process status with adaptive interval: 3s when running, 30s when idle
+  // Fetch process status once and update state; returns the data on success
   const logFilesReadyRef = useRef(false);
+  const fetchStatus = useCallback(async (): Promise<ProcessStatus | null> => {
+    try {
+      const res = await fetch("/api/build-runner");
+      if (res.ok) {
+        const data: ProcessStatus = await res.json();
+        setProcessStatus(data);
+        // Trigger initial SSE connection when log file paths first arrive
+        if (data.logFiles && !logFilesReadyRef.current) {
+          logFilesReadyRef.current = true;
+          setStreamKey((k) => k + 1);
+        }
+        return data;
+      }
+    } catch {
+      // Ignore
+    }
+    return null;
+  }, []);
+
+  // Poll process status with adaptive interval: 3s when running, 30s when idle
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
     const poll = async () => {
-      try {
-        const res = await fetch("/api/build-runner");
-        if (res.ok) {
-          const data: ProcessStatus = await res.json();
-          setProcessStatus(data);
-          // Trigger initial SSE connection when log file paths first arrive
-          if (data.logFiles && !logFilesReadyRef.current) {
-            logFilesReadyRef.current = true;
-            setStreamKey((k) => k + 1);
-          }
-          // Schedule next poll: 3s when running, 30s when idle
-          if (!cancelled) {
-            const isRunning = data.loop.running || data.watcher.running;
-            timeoutId = setTimeout(poll, isRunning ? 3_000 : 30_000);
-          }
-        }
-      } catch {
-        // On error, retry at idle rate
-        if (!cancelled) {
-          timeoutId = setTimeout(poll, 30_000);
-        }
+      const data = await fetchStatus();
+      if (!cancelled) {
+        const isRunning = data?.loop.running || data?.watcher.running;
+        timeoutId = setTimeout(poll, isRunning ? 3_000 : 30_000);
       }
     };
 
@@ -178,7 +181,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       cancelled = true;
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, []);
+  }, [fetchStatus]);
 
   // Connect to SSE stream when process is running or on mount for catch-up
   useEffect(() => {
@@ -299,6 +302,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
 
         // Trigger the SSE useEffect to reconnect with clean state
         setStreamKey((k) => k + 1);
+        await fetchStatus();
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
         terminalRef.current?.writeln(
@@ -306,7 +310,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         );
       }
     },
-    [processStatus.loop.running, maxParallel]
+    [processStatus.loop.running, maxParallel, fetchStatus]
   );
 
   const killProcessByName = useCallback(
@@ -316,11 +320,12 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         terminalRef.current?.writeln(
           `\x1b[33m--- ${name} stopped ---\x1b[0m`
         );
+        await fetchStatus();
       } catch {
         // Ignore
       }
     },
-    []
+    [fetchStatus]
   );
 
   const startWatcher = useCallback(async () => {
@@ -333,11 +338,13 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
         terminalRef.current?.writeln(
           `\x1b[31mFailed to start watcher: ${errData.error || `HTTP ${response.status}`}\x1b[0m`
         );
+      } else {
+        await fetchStatus();
       }
     } catch {
       // Ignore
     }
-  }, []);
+  }, [fetchStatus]);
 
   const refreshLogs = useCallback(async () => {
     try {
