@@ -681,7 +681,7 @@ File: src/app/build/build-client.tsx (startWatcher function ~line 326)
 
 File: src/app/build/build-client.tsx (SSE useEffect ~line 184, startBuild ~line 270)
 
-- [ ] **T106** — Commit rotated logs before creating worktrees
+- [x] **T106** — Commit rotated logs before creating worktrees
   - refs: D066
   - In loop.ts, after pull-sync and the sync state commit but before spawning agents and creating worktrees, add a step that stages and commits any new files in .build-history/logs/ (rotated log files like loop-{epoch}.log). This prevents uncommitted rotated logs from causing issues in worktrees. Only commit if there are staged changes. Use the pattern: git add .build-history/logs/ then check git diff --cached --quiet, commit if not quiet.
 
