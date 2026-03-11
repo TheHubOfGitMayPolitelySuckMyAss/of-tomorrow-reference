@@ -704,7 +704,7 @@ File: src/app/build/build-client.tsx (line 53)
 
 File: src/app/build/build-client.tsx
 
-- [ ] **T110** — Make result format parsing more flexible and normalize on merge
+- [x] **T110** — Make result format parsing more flexible and normalize on merge
   - refs: D067
   - Two changes:
 
