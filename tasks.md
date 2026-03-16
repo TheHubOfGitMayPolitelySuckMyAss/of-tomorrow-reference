@@ -714,7 +714,7 @@ File: src/app/build/build-client.tsx
 
 Files: src/lib/log-parser.ts, src/watcher.ts
 
-- [ ] **T111** — Fix terminal viewport only filling ~15% of container on initial start
+- [x] **T111** — Fix terminal viewport only filling ~15% of container on initial start
   - Fix the Build page terminal panels (Loop and Watcher) only filling ~15% of their container height when first started via button click. After a page refresh they correctly fill the full height. Content scrolls fine in the small area — the issue is viewport sizing, not scroll position.
 
 Root cause: Two issues in src/app/build/build-client.tsx:
