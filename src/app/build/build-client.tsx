@@ -119,6 +119,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
 
       terminal.loadAddon(fitAddon);
       terminal.open(refs.container.current);
+      await new Promise(resolve => requestAnimationFrame(resolve));
       fitAddon.fit();
 
       terminal.writeln(`\x1b[90m--- ${label} Terminal Ready ---\x1b[0m`);
@@ -302,6 +303,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       refs.terminal.current?.writeln(
         `\x1b[90m--- ${label} output ---\x1b[0m`
       );
+      refs.fitAddon.current?.fit();
 
       connect();
 
