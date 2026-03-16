@@ -731,7 +731,7 @@ Files: src/app/build/build-client.tsx
 
 ## Phase 11 — Edit Mode
 
-- [ ] **T112** — Add updateTask and updateDecision server actions with edge diffing
+- [x] **T112** — Add updateTask and updateDecision server actions with edge diffing
   - refs: D068
   - Add server actions for updating tasks and decisions.
 
