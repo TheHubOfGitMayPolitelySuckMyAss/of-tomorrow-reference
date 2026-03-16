@@ -101,13 +101,13 @@ export function DecisionsClient({
     };
   }, [supabaseUrl, supabaseKey, companyId, loadDecisions]);
 
-  // Sort by D-number ascending
+  // Sort by D-number descending
   const sortedDecisions = useMemo(() => {
     const copy = [...decisions];
     copy.sort((a, b) => {
       const aNum = parseInt(a.entity.short_id?.slice(1) ?? "0", 10);
       const bNum = parseInt(b.entity.short_id?.slice(1) ?? "0", 10);
-      return aNum - bNum;
+      return bNum - aNum;
     });
     return copy;
   }, [decisions]);

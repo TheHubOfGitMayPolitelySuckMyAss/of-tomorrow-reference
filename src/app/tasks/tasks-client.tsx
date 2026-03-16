@@ -154,13 +154,13 @@ export function TasksClient({
     };
   }, [supabaseUrl, supabaseKey, companyId, loadTasks]);
 
-  // Sort by T-number ascending
+  // Sort by T-number descending
   const sortedTasks = useMemo(() => {
     const copy = [...tasks];
     copy.sort((a, b) => {
       const aNum = parseInt(a.entity.short_id?.slice(1) ?? "0", 10);
       const bNum = parseInt(b.entity.short_id?.slice(1) ?? "0", 10);
-      return aNum - bNum;
+      return bNum - aNum;
     });
     return copy;
   }, [tasks]);
