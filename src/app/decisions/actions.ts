@@ -363,6 +363,44 @@ export async function bulkCreateDecisions(
   return { created, errors };
 }
 
+// --- Update types ---
+
+export interface DecisionUpdateInput {
+  id: string;
+  statement: string;
+  status: string;
+  rationale: string;
+  successCriteria?: string;
+}
+
+// --- Update actions ---
+
+export async function updateDecision(
+  input: DecisionUpdateInput
+): Promise<DecisionDetailData | null> {
+  const { updateEntity } = await import("@/lib/supabase");
+
+  // Fetch current entity to preserve existing attributes (especially feedback_log)
+  const current = await getEntity(input.id);
+  if (!current) throw new Error("Decision not found");
+
+  const existingAttrs = (current.attributes as Record<string, unknown>) ?? {};
+  const updatedAttrs = {
+    ...existingAttrs,
+    statement: input.statement,
+    rationale: input.rationale,
+    ...(input.successCriteria != null ? { success_criteria: input.successCriteria } : {}),
+  };
+
+  await updateEntity(input.id, {
+    name: input.statement,
+    status: input.status,
+    attributes: updatedAttrs,
+  });
+
+  return fetchDecisionDetail(input.id);
+}
+
 // --- Shared ---
 
 export async function getSupabaseConfig(): Promise<{

@@ -708,6 +708,117 @@ export async function bulkCreateTasks(
   return { created, errors };
 }
 
+// --- Update types ---
+
+export interface TaskUpdateInput {
+  id: string;
+  title: string;
+  status: string;
+  priority: string;
+  phase?: string;
+  phase_name?: string;
+  instructions: string;
+  depIds: string[];
+  refIds: string[];
+}
+
+// --- Update actions ---
+
+export async function updateTask(
+  input: TaskUpdateInput
+): Promise<TaskDetailData | null> {
+  const { updateEntity, createEdge, deleteEdge } = await import("@/lib/supabase");
+  const client = getSupabaseClient();
+  const pid = projectId();
+
+  // Fetch current entity to merge attributes
+  const current = await getEntity(input.id);
+  if (!current) throw new Error("Task not found");
+
+  const existingAttrs = (current.attributes as Record<string, unknown>) ?? {};
+  const updatedAttrs = {
+    ...existingAttrs,
+    instructions: input.instructions,
+    priority: input.priority,
+    ...(input.phase != null ? { phase: input.phase, phase_name: input.phase_name || `Phase ${input.phase}` } : {}),
+  };
+
+  await updateEntity(input.id, {
+    name: input.title,
+    status: input.status,
+    attributes: updatedAttrs,
+  });
+
+  // --- Diff dependency edges (depends_on: this task is source) ---
+  const currentDepEdges = await paginatedQuery(() =>
+    client
+      .from("project_edges")
+      .select("id, target_id")
+      .eq("project_id", pid)
+      .eq("template_id", DEPENDS_ON_TEMPLATE_ID)
+      .eq("source_id", input.id)
+  ) as unknown as { id: string; target_id: string }[];
+
+  const currentDepTargets = new Map(currentDepEdges.map((e) => [e.target_id, e.id]));
+  const desiredDepIds = new Set(input.depIds);
+
+  // Delete removed deps
+  for (const [targetId, edgeId] of currentDepTargets) {
+    if (!desiredDepIds.has(targetId)) {
+      await deleteEdge(edgeId);
+    }
+  }
+
+  // Create added deps
+  const now = Date.now();
+  for (const depId of desiredDepIds) {
+    if (!currentDepTargets.has(depId)) {
+      await createEdge({
+        template_id: DEPENDS_ON_TEMPLATE_ID,
+        source_id: input.id,
+        target_id: depId,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+  }
+
+  // --- Diff constrains edges (constrains: decision(source) → task(target)) ---
+  const currentRefEdges = await paginatedQuery(() =>
+    client
+      .from("project_edges")
+      .select("id, source_id")
+      .eq("project_id", pid)
+      .eq("template_id", CONSTRAINS_TEMPLATE_ID)
+      .eq("target_id", input.id)
+  ) as unknown as { id: string; source_id: string }[];
+
+  const currentRefSources = new Map(currentRefEdges.map((e) => [e.source_id, e.id]));
+  const desiredRefIds = new Set(input.refIds);
+
+  // Delete removed refs
+  for (const [sourceId, edgeId] of currentRefSources) {
+    if (!desiredRefIds.has(sourceId)) {
+      await deleteEdge(edgeId);
+    }
+  }
+
+  // Create added refs
+  for (const refId of desiredRefIds) {
+    if (!currentRefSources.has(refId)) {
+      await createEdge({
+        template_id: CONSTRAINS_TEMPLATE_ID,
+        source_id: refId,
+        target_id: input.id,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+  }
+
+  return fetchTaskDetail(input.id);
+}
+
 // --- Shared ---
 
 export async function getSupabaseConfig(): Promise<{
