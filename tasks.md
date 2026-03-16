@@ -784,7 +784,7 @@ Files: src/app/tasks/actions.ts, src/app/decisions/actions.ts
 Files: src/components/detail-modal.tsx, src/components/task-edit-form.tsx (new), src/components/decision-edit-form.tsx (new)
 Refs: D068
 
-- [ ] **T114** — Change default sort order to short_id descending on Tasks and Decisions pages
+- [x] **T114** — Change default sort order to short_id descending on Tasks and Decisions pages
   - refs: D058
   - Implement D058: both Tasks and Decisions list pages should sort by short_id DESC by default so the most recently added items appear first.
 
