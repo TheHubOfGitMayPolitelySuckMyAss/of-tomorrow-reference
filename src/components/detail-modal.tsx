@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserClient } from "@/lib/supabase-browser";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +31,8 @@ import {
   type FeedbackEntry,
 } from "@/app/decisions/actions";
 import { SimpleMarkdown } from "@/components/simple-markdown";
+import { TaskEditForm } from "@/components/task-edit-form";
+import { DecisionEditForm } from "@/components/decision-edit-form";
 
 // --- Shared sub-components ---
 
@@ -430,13 +432,17 @@ export function DetailModal({
   const [decisionData, setDecisionData] = useState<DecisionDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const isEditingRef = useRef(false);
 
   const current = navStack[navStack.length - 1];
 
-  // Reset stack when modal opens with new item
+  // Reset stack and editing state when modal opens with new item
   useEffect(() => {
     if (open) {
       setNavStack([{ type: initialType, id: initialId }]);
+      setIsEditing(false);
+      isEditingRef.current = false;
     }
   }, [open, initialType, initialId]);
 
@@ -491,7 +497,9 @@ export function DetailModal({
           filter: `company_id=eq.${companyId}`,
         },
         () => {
-          loadData();
+          if (!isEditingRef.current) {
+            loadData();
+          }
         }
       )
       .subscribe();
@@ -502,10 +510,14 @@ export function DetailModal({
   }, [open, supabaseUrl, supabaseKey, companyId, current?.id, loadData]);
 
   function handleNavigate(item: NavItem) {
+    setIsEditing(false);
+    isEditingRef.current = false;
     setNavStack((prev) => [...prev, item]);
   }
 
   function handleBack() {
+    setIsEditing(false);
+    isEditingRef.current = false;
     setNavStack((prev) => {
       if (prev.length <= 1) return prev;
       return prev.slice(0, -1);
@@ -513,6 +525,30 @@ export function DetailModal({
   }
 
   const canGoBack = navStack.length > 1;
+
+  // Determine if current item can be edited
+  const canEdit =
+    !loading &&
+    !error &&
+    !isEditing &&
+    ((current?.type === "task" && taskData && taskData.entity.status !== "completed") ||
+      (current?.type === "decision" && decisionData && decisionData.entity.status !== "active"));
+
+  function handleEditToggle() {
+    setIsEditing(true);
+    isEditingRef.current = true;
+  }
+
+  function handleEditCancel() {
+    setIsEditing(false);
+    isEditingRef.current = false;
+  }
+
+  function handleEditSave() {
+    setIsEditing(false);
+    isEditingRef.current = false;
+    loadData();
+  }
 
   // Build title for dialog
   let dialogTitle = "";
@@ -525,7 +561,7 @@ export function DetailModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => { if (!v) { setIsEditing(false); isEditingRef.current = false; } onOpenChange(v); }}>
       <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
@@ -539,7 +575,17 @@ export function DetailModal({
                 <ArrowLeft className="size-4" />
               </Button>
             )}
-            <DialogTitle className="truncate">{loading ? "Loading..." : dialogTitle}</DialogTitle>
+            <DialogTitle className="flex-1 truncate">{loading ? "Loading..." : dialogTitle}</DialogTitle>
+            {canEdit && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleEditToggle}
+              >
+                <Pencil className="size-4 mr-1" />
+                Edit
+              </Button>
+            )}
           </div>
           <DialogDescription className="sr-only">
             {current?.type === "task" ? "Task details" : "Decision details"}
@@ -553,9 +599,17 @@ export function DetailModal({
         ) : error ? (
           <p className="py-8 text-center text-sm text-destructive">{error}</p>
         ) : current?.type === "task" && taskData ? (
-          <TaskDetailContent data={taskData} onNavigate={handleNavigate} />
+          isEditing ? (
+            <TaskEditForm data={taskData} onSave={handleEditSave} onCancel={handleEditCancel} />
+          ) : (
+            <TaskDetailContent data={taskData} onNavigate={handleNavigate} />
+          )
         ) : current?.type === "decision" && decisionData ? (
-          <DecisionDetailContent data={decisionData} onNavigate={handleNavigate} />
+          isEditing ? (
+            <DecisionEditForm data={decisionData} onSave={handleEditSave} onCancel={handleEditCancel} />
+          ) : (
+            <DecisionDetailContent data={decisionData} onNavigate={handleNavigate} />
+          )
         ) : null}
       </DialogContent>
     </Dialog>
