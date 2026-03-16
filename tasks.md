@@ -714,4 +714,17 @@ File: src/app/build/build-client.tsx
 
 Files: src/lib/log-parser.ts, src/watcher.ts
 
+- [ ] **T111** — Fix terminal viewport only filling ~15% of container on initial start
+  - Fix the Build page terminal panels (Loop and Watcher) only filling ~15% of their container height when first started via button click. After a page refresh they correctly fill the full height. Content scrolls fine in the small area — the issue is viewport sizing, not scroll position.
+
+Root cause: Two issues in src/app/build/build-client.tsx:
+1. connectStream() calls terminal.clear() (line 301) but never re-calls fitAddon.fit(), so xterm does not recalculate its viewport dimensions to match the container.
+2. The initial fitAddon.fit() in initTerminalPanel (line 122) runs synchronously after terminal.open(), but the async dynamic imports mean this executes during a microtask before the complex flexbox layout has fully settled.
+
+Fix:
+1. In connectStream(), after clear() and header writeln, add refs.fitAddon.current?.fit() to recalculate viewport dimensions.
+2. In initTerminalPanel(), replace the synchronous fit() with an await new Promise(resolve => requestAnimationFrame(resolve)) before fitAddon.fit() to ensure layout has settled.
+
+Files: src/app/build/build-client.tsx
+
 ---
