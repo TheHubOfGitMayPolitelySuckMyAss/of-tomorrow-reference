@@ -391,3 +391,9 @@
 **Rationale:** Agents occasionally write result lines that do not match the exact **Result:** Success format (e.g., missing bold markers, different casing, extra whitespace). Broadening parsing prevents missed completions while normalization ensures consistency in committed logs.
 
 ---
+
+### D068 — Edit mode in detail modal for non-completed tasks and non-active decisions
+
+**Rationale:** Users need to update task priority, status (e.g. draft to pending), instructions, and decision fields without direct DB access. Completed tasks and active decisions are stable records that should not be casually modified. Edit mode reuses existing form patterns from the add modals and the existing updateEntity() function.
+
+---

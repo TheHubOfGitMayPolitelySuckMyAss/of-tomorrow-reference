@@ -728,3 +728,77 @@ Fix:
 Files: src/app/build/build-client.tsx
 
 ---
+
+## Phase 11 — Edit Mode
+
+- [ ] **T112** — Add updateTask and updateDecision server actions with edge diffing
+  - refs: D068
+  - Add server actions for updating tasks and decisions.
+
+1. In src/app/tasks/actions.ts, add updateTask(input: TaskUpdateInput) server action:
+   - TaskUpdateInput: { id, title, status, priority, phase?, phase_name?, instructions, depIds: string[], refIds: string[] }
+   - Call updateEntity(id, { name: title, status, attributes: merge existing attrs with { instructions, priority, phase, phase_name } })
+   - Diff dependency edges: query current etmpl_depends_on edges where source_id = id (select id, target_id), compare target_ids with depIds, deleteEdge() removed, createEdge() added
+   - Diff constrains edges: query current etmpl_constrains edges where target_id = id (select id, source_id), compare source_ids with refIds, deleteEdge() removed, createEdge() added
+   - Return refreshed data via fetchTaskDetail(id)
+
+2. In src/app/decisions/actions.ts, add updateDecision(input: DecisionUpdateInput) server action:
+   - DecisionUpdateInput: { id, statement, status, rationale, successCriteria? }
+   - Call updateEntity(id, { name: statement, status, attributes: merge existing attrs (preserve feedback_log) with { statement, rationale, success_criteria } })
+   - No edge diffing needed for decisions (constrained tasks managed from task side)
+   - Return refreshed data via fetchDecisionDetail(id)
+
+Reuse existing updateEntity(), createEdge(), deleteEdge() from src/lib/supabase.ts. Handle the PGRST116 edge case in updateEntity when status hasn't changed.
+
+Files: src/app/tasks/actions.ts, src/app/decisions/actions.ts
+
+- [ ] **T113** — Add edit mode to detail modal with TaskEditForm and DecisionEditForm
+  - refs: D068
+  - deps: T112
+  - Add edit mode to the shared DetailModal for non-completed tasks and non-active decisions.
+
+1. Create src/components/task-edit-form.tsx:
+   - Client component receiving TaskDetailData, onSave callback, onCancel callback
+   - Form fields: title (Input), status (Select: pending/in_progress/completed/failed), priority (Select: critical/high/medium/low), phase (Select with phase options), instructions (Textarea)
+   - Multi-select searchable dropdowns for dependencies and decision references (reuse pattern from src/app/tasks/add-task-modal.tsx)
+   - Fetch options via fetchTasksForSelect() and fetchDecisionsForSelect() on mount
+   - On save: call updateTask() server action from T112, then onSave()
+   - Save and Cancel buttons at bottom
+   - ~200 lines, mirrors AddTaskModal structure
+
+2. Create src/components/decision-edit-form.tsx:
+   - Client component receiving DecisionDetailData, onSave callback, onCancel callback
+   - Form fields: statement (Input), status (Select: active/challenged/revised/killed/ab_testing), rationale (Textarea), success_criteria (Textarea, optional)
+   - On save: call updateDecision() server action from T112
+   - ~100 lines
+
+3. Modify src/components/detail-modal.tsx:
+   - Add isEditing state (boolean, default false)
+   - Add isEditingRef to prevent real-time subscription refreshes during editing
+   - Compute canEdit: for tasks status !== completed, for decisions status !== active
+   - Add Edit button in DialogHeader when canEdit && !isEditing
+   - Conditionally render TaskEditForm/DecisionEditForm when isEditing, otherwise show existing view content
+   - Reset isEditing to false on: modal close, navigation stack change, save, cancel
+   - On save callback: setIsEditing(false) then reload data
+
+Files: src/components/detail-modal.tsx, src/components/task-edit-form.tsx (new), src/components/decision-edit-form.tsx (new)
+Refs: D068
+
+- [ ] **T114** — Change default sort order to short_id descending on Tasks and Decisions pages
+  - refs: D058
+  - Implement D058: both Tasks and Decisions list pages should sort by short_id DESC by default so the most recently added items appear first.
+
+In src/app/tasks/tasks-client.tsx (~line 157-163):
+- Change the comment from "Sort by T-number ascending" to "Sort by T-number descending"
+- Reverse the sort comparator so higher T-numbers come first (swap a/b or negate the result)
+
+In src/app/decisions/decisions-client.tsx (~line 104-110):
+- Change the comment from "Sort by D-number ascending" to "Sort by D-number descending"
+- Reverse the sort comparator so higher D-numbers come first
+
+Result: T001/D001 should be on the last page, newest items on the first page.
+
+Files: src/app/tasks/tasks-client.tsx, src/app/decisions/decisions-client.tsx
+Refs: D058
+
+---
