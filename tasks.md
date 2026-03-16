@@ -752,7 +752,7 @@ Reuse existing updateEntity(), createEdge(), deleteEdge() from src/lib/supabase.
 
 Files: src/app/tasks/actions.ts, src/app/decisions/actions.ts
 
-- [ ] **T113** — Add edit mode to detail modal with TaskEditForm and DecisionEditForm
+- [x] **T113** — Add edit mode to detail modal with TaskEditForm and DecisionEditForm
   - refs: D068
   - deps: T112
   - Add edit mode to the shared DetailModal for non-completed tasks and non-active decisions.
