@@ -727,7 +727,7 @@ Fix:
 
 Files: src/app/build/build-client.tsx
 
-- [ ] **T115** — Defer fitAddon.fit() calls via requestAnimationFrame in connectStream and startBuild
+- [x] **T115** — Defer fitAddon.fit() calls via requestAnimationFrame in connectStream and startBuild
   - T111 added fitAddon.fit() in connectStream() after clear(), but the call is synchronous — the browser has not settled the layout yet, so fit() calculates wrong dimensions and the terminal renders as a tiny sliver. The initTerminalPanel fix (requestAnimationFrame before fit) works on page load, but connectStream needs the same treatment.
 
 Additionally, startBuild() (around line 338) calls loopRefs.terminal.current?.clear() and writeln() with NO fit() call at all, before connectStream even runs.
