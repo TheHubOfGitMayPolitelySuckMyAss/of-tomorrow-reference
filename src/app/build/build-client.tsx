@@ -303,7 +303,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       refs.terminal.current?.writeln(
         `\x1b[90m--- ${label} output ---\x1b[0m`
       );
-      refs.fitAddon.current?.fit();
+      requestAnimationFrame(() => refs.fitAddon.current?.fit());
 
       connect();
 
@@ -339,6 +339,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       loopRefs.terminal.current?.writeln(
         `\x1b[33m--- Starting build: ${mode === "next" ? "Run Next Task" : "Run All Eligible"} ---\x1b[0m`
       );
+      requestAnimationFrame(() => loopRefs.fitAddon.current?.fit());
 
       try {
         const response = await fetch("/api/build-runner", {
