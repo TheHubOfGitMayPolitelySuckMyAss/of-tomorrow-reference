@@ -119,7 +119,6 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
 
       terminal.loadAddon(fitAddon);
       terminal.open(refs.container.current);
-      await new Promise(resolve => requestAnimationFrame(resolve));
       fitAddon.fit();
 
       terminal.writeln(`\x1b[90m--- ${label} Terminal Ready ---\x1b[0m`);
@@ -139,12 +138,13 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
     []
   );
 
-  // Initialize both terminals
+  // Initialize both terminals (guarded against React strict mode double-init)
+  const terminalsInitialized = useRef(false);
   useEffect(() => {
-    let mounted = true;
+    if (terminalsInitialized.current) return;
+    terminalsInitialized.current = true;
 
     async function init() {
-      if (!mounted) return;
       await initTerminalPanel(loopRefs, "Loop", setLoopIsAtBottom);
       await initTerminalPanel(watcherRefs, "Watcher", setWatcherIsAtBottom);
     }
@@ -158,14 +158,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
     window.addEventListener("resize", handleResize);
 
     return () => {
-      mounted = false;
       window.removeEventListener("resize", handleResize);
-      loopRefs.terminal.current?.dispose();
-      loopRefs.terminal.current = null;
-      loopRefs.fitAddon.current = null;
-      watcherRefs.terminal.current?.dispose();
-      watcherRefs.terminal.current = null;
-      watcherRefs.fitAddon.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -247,6 +240,7 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       refs.abortController.current = abortController;
 
       const connect = async () => {
+        let needsFit = true;
         try {
           const totalSize = status.logSizes?.[processName] ?? 0;
           const startOffset = Math.max(0, totalSize - TAIL_BYTES);
@@ -280,6 +274,10 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
                 const data = JSON.parse(dataLine.slice(6));
                 if (data.type === "done") break;
                 if (data.type === "output" && data.text) {
+                  if (needsFit) {
+                    refs.fitAddon.current?.fit();
+                    needsFit = false;
+                  }
                   refs.terminal.current?.write(data.text);
                   if (refs.isAtBottom.current) {
                     refs.terminal.current?.scrollToBottom();
@@ -303,7 +301,6 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       refs.terminal.current?.writeln(
         `\x1b[90m--- ${label} output ---\x1b[0m`
       );
-      requestAnimationFrame(() => refs.fitAddon.current?.fit());
 
       connect();
 
@@ -339,7 +336,6 @@ export function BuildClient({ initialLogs }: BuildClientProps) {
       loopRefs.terminal.current?.writeln(
         `\x1b[33m--- Starting build: ${mode === "next" ? "Run Next Task" : "Run All Eligible"} ---\x1b[0m`
       );
-      requestAnimationFrame(() => loopRefs.fitAddon.current?.fit());
 
       try {
         const response = await fetch("/api/build-runner", {
