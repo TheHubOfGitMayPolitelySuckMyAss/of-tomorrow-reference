@@ -272,7 +272,7 @@ In src/app/decisions/actions.ts: find the equivalent `.order("short_id", { ascen
 Do NOT change fetchTasksForSelect or fetchDecisionsForSelect — those dropdown lists should keep short_id ASC ordering for easy lookup.
 Verify: on localhost, the tasks page should show recently updated items first regardless of prefix. PUB-T001 items should intermix with T269-T271 by recency.
 
-- [ ] **T121** — Update loop.ts parseTasksMd regex to match prefixed short_ids
+- [x] **T121** — Update loop.ts parseTasksMd regex to match prefixed short_ids
   - refs: D069
   - The build loop's parseTasksMd() in src/loop.ts (line 230) uses `/^- \[([ x])\] \*\*(\w+)\*\* — (.+)/` to parse tasks from tasks.md. The `\w+` capture group does not match hyphens, so prefixed IDs like `PUB-T001` are silently skipped and the loop reports "no eligible tasks."
 Change `(\w+)` to `([\w-]+)` on line 230 so the regex matches both `T001` and `PUB-T001`.
