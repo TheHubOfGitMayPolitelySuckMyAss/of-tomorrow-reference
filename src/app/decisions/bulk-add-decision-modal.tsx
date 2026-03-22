@@ -79,7 +79,7 @@ export function BulkAddDecisionModal({ open, onOpenChange }: BulkAddDecisionModa
         <DialogHeader>
           <DialogTitle>Bulk Add Decisions</DialogTitle>
           <DialogDescription>
-            Paste decisions in the decisions.md markdown format. Each decision will be assigned a new sequential D-number.
+            Paste decisions in the decisions.md markdown format. Unprefixed IDs get a new sequential D-number. Prefixed IDs (e.g. PUB-D001) are stored as-is.
           </DialogDescription>
         </DialogHeader>
 

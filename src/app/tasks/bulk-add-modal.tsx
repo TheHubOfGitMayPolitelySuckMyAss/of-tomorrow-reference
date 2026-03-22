@@ -77,7 +77,7 @@ export function BulkAddModal({ open, onOpenChange }: BulkAddModalProps) {
         <DialogHeader>
           <DialogTitle>Bulk Add Tasks</DialogTitle>
           <DialogDescription>
-            Paste tasks in the tasks.md markdown format. Each task will be assigned a new sequential T-number.
+            Paste tasks in the tasks.md markdown format. Unprefixed IDs get a new sequential T-number. Prefixed IDs (e.g. PUB-T001) are stored as-is.
           </DialogDescription>
         </DialogHeader>
 

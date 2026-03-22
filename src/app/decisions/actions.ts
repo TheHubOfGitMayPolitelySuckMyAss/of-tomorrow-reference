@@ -249,16 +249,18 @@ export type { ParsedDecision } from "./parse-decisions";
 
 // --- Creation actions ---
 
-/** Get the next available D-number short_id. */
+/** Get the next available D-number short_id (unprefixed only). */
 async function getNextDecisionShortId(): Promise<string> {
   const client = getSupabaseClient();
   const config = getConfig();
 
+  // Filter to unprefixed IDs only — prefixed ones (e.g. PUB-D001) don't start with D
   const { data } = await client
     .from("project_entities")
     .select("short_id")
     .eq("project_id", config.project_id)
     .eq("template_id", DECISION_TEMPLATE_ID)
+    .like("short_id", "D%")
     .order("short_id", { ascending: false })
     .limit(1);
 
@@ -317,6 +319,9 @@ export async function bulkCreateDecisions(
   const errors: string[] = [];
   let created = 0;
 
+  // Helper: prefixed short_ids (e.g. PUB-D001) are passed through as-is
+  const isPrefixed = (sid: string) => /^[A-Z]{2,5}-/.test(sid);
+
   for (const decision of parsedDecisions) {
     if (decision.errors.length > 0) {
       errors.push(`${decision.short_id}: ${decision.errors.join(", ")}`);
@@ -324,8 +329,10 @@ export async function bulkCreateDecisions(
     }
 
     try {
-      const shortId = `D${String(nextNum).padStart(3, "0")}`;
-      nextNum++;
+      // Use prefixed short_id as-is; auto-assign sequential number for unprefixed
+      const shortId = isPrefixed(decision.short_id)
+        ? decision.short_id
+        : `D${String(nextNum++).padStart(3, "0")}`;
       const now = Date.now();
 
       const entity = await createEntity({
