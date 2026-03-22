@@ -397,3 +397,9 @@
 **Rationale:** Users need to update task priority, status (e.g. draft to pending), instructions, and decision fields without direct DB access. Completed tasks and active decisions are stable records that should not be casually modified. Edit mode reuses existing form patterns from the add modals and the existing updateEntity() function.
 
 ---
+
+### D069 — Parsers and push-sync accept business-prefixed short_ids
+
+**Rationale:** Parent projects may namespace tasks and decisions by business using a prefix format like PUB-T001 or LQ-D003. The prefix is 2-5 uppercase letters followed by a hyphen. The task parser (parse-tasks.ts), decision parser (parse-decisions.ts), and push-sync (push.ts) must accept these prefixed IDs in addition to unprefixed ones (T001, D001). This keeps the dev tool reusable across projects that use business namespacing without breaking existing unprefixed projects.
+
+---
