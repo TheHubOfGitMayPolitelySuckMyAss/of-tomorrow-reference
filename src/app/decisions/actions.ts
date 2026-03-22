@@ -75,7 +75,7 @@ export async function fetchDecisions(
 
   if (options.status) query = query.eq("status", options.status);
 
-  query = query.order("short_id", { ascending: false }).range(offset, offset + limit - 1);
+  query = query.order("updated_at", { ascending: false }).range(offset, offset + limit - 1);
 
   const { data, error } = await query;
   if (error) throw new Error(`fetchDecisions failed: ${error.message}`);
