@@ -234,7 +234,7 @@ Verification:
 - Removing test_dirs or pointing to a dir without vitest should still show 0 gracefully (no crash)
 - When test_dirs is unset, behavior is unchanged from current working state
 
-- [ ] **T116** — Update parsers and push-sync to accept business-prefixed short_ids
+- [x] **T116** — Update parsers and push-sync to accept business-prefixed short_ids
   - refs: D069
   - Update three regex patterns to accept optional business prefix (2-5 uppercase letters + hyphen) before T/D numbers:
 1. src/app/tasks/parse-tasks.ts: Task header extraction regex (~line 27) update pattern to match prefixed IDs like PUB-T001. Validation regex (~line 34) change `/^T\d+$/` to `/^([A-Z]+-)?T\d+$/`.
