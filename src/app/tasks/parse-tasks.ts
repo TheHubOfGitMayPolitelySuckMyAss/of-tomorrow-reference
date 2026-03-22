@@ -24,14 +24,14 @@ export function parseTasksMarkdown(markdown: string): ParsedTask[] {
 
   for (const line of lines) {
     // Match task header: - [ ] **T075** — Title or - [x] **T075** — Title
-    const taskMatch = line.match(/^-\s+\[[ x]\]\s+\*\*(\w+)\*\*\s+[—–-]\s+(.+)/);
+    const taskMatch = line.match(/^-\s+\[[ x]\]\s+\*\*((?:[A-Z]{2,5}-)?T\d+)\*\*\s+[—–-]\s+(.+)/);
     if (taskMatch) {
       finalizeCurrent();
       const shortId = taskMatch[1];
       const title = taskMatch[2].trim();
       const errors: string[] = [];
 
-      if (!/^T\d+$/.test(shortId)) {
+      if (!/^(?:[A-Z]{2,5}-)?T\d+$/.test(shortId)) {
         errors.push(`Invalid short_id format: ${shortId}`);
       }
       if (!title) {

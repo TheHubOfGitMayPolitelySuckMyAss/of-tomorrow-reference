@@ -163,7 +163,7 @@ async function pushSyncInternal(): Promise<void> {
  */
 function parseLogFile(filename: string, content: string): LogParseResult | null {
   // Extract short_id from filename: T001-slug.md → T001
-  const match = filename.match(/^(T\d+)-(.+)\.md$/);
+  const match = filename.match(/^((?:[A-Z]{2,5}-)?T\d+)-(.+)\.md$/);
   if (!match) return null;
 
   const shortId = match[1];

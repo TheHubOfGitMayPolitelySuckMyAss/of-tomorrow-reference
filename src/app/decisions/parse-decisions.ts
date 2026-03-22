@@ -40,14 +40,14 @@ export function parseDecisionsMarkdown(markdown: string): ParsedDecision[] {
 
   for (const line of lines) {
     // Match decision heading: ### D001 — Statement text
-    const headingMatch = line.match(/^###\s+(\w+)\s+[—–-]\s+(.+)/);
+    const headingMatch = line.match(/^###\s+((?:[A-Z]{2,5}-)?D\d+)\s+[—–-]\s+(.+)/);
     if (headingMatch) {
       finalizeCurrent();
       const shortId = headingMatch[1];
       const statement = headingMatch[2].trim();
       const errors: string[] = [];
 
-      if (!/^D\d+$/.test(shortId)) {
+      if (!/^(?:[A-Z]{2,5}-)?D\d+$/.test(shortId)) {
         errors.push(`Invalid short_id format: ${shortId}`);
       }
       if (!statement) {
