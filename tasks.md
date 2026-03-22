@@ -255,7 +255,7 @@ All existing unprefixed IDs must continue to work. Add tests for both prefixed a
 2. src/app/api/logs/route.ts (~line 84): change `/^(T\d+)-(.+)\.md$/` to `/^((?:[A-Z]{2,5}-)?T\d+)-(.+)\.md$/` so the logs API returns prefixed task logs.
 Verify by creating a test log file named PUB-T001-test.md in .build-history/ and confirming it appears in both the build history UI and the /api/logs response.
 
-- [ ] **T119** — Change default sort to updated_at DESC on Tasks and Decisions pages
+- [x] **T119** — Change default sort to updated_at DESC on Tasks and Decisions pages
   - refs: D070
   - In src/app/tasks/tasks-client.tsx: change the default sort from short_id descending to updated_at descending. The sort comparator should compare timestamps so the most recently updated tasks appear first. Keep the column header clickable for manual sort override.
 In src/app/decisions/decisions-client.tsx: same change — default sort by updated_at DESC instead of short_id DESC.
