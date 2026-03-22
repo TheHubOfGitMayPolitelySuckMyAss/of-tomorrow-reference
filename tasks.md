@@ -289,7 +289,7 @@ Verify: run the loop with a tasks.md containing PUB-T001. It should appear in fi
 Important: the `.order("short_id", { ascending: false })` query that feeds getNextShortId may return a prefixed ID as the "highest" short_id since PUB-T012 sorts after D999 but before T001 lexicographically. The query should filter to only unprefixed IDs or extract the max numeric suffix across all IDs. Safest fix: query with `.like("short_id", "T%")` for tasks and `.like("short_id", "D%")` for decisions to only consider unprefixed IDs when generating the next sequential number.
 Verify: with PUB-T012 in the database, adding a new unprefixed task via Add Task or Bulk Add should produce T272 (or whatever the next number is), not TNaN.
 
-- [ ] **T123** — Add prefixed short_id test coverage to loop.test.ts and watcher.test.ts
+- [x] **T123** — Add prefixed short_id test coverage to loop.test.ts and watcher.test.ts
   - refs: D069
   - deps: T121
   - Both test files only use unprefixed IDs (T001, T032, etc). Add test cases for prefixed IDs:
