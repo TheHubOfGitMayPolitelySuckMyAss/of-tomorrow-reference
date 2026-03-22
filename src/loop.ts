@@ -227,7 +227,7 @@ function parseTasksMd(): TaskEntry[] {
 
   for (const line of content.split("\n")) {
     const taskMatch = line.match(
-      /^- \[([ x])\] \*\*(\w+)\*\* — (.+)/
+      /^- \[([ x])\] \*\*([\w-]+)\*\* — (.+)/
     );
     if (taskMatch) {
       if (currentTask?.shortId) {
