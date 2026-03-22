@@ -247,7 +247,7 @@ All existing unprefixed IDs must continue to work. Add tests for both prefixed a
   - deps: T116
   - The Bulk Add UI for tasks and decisions must accept prefixed short_ids (e.g., PUB-T001, LQ-D003) in the markdown input. The parser preview should display the prefix correctly. On import, the prefixed short_id from the markdown should be stored as-is rather than generating a new sequential number. If the markdown uses an unprefixed ID (T082), continue auto-assigning the next sequential number as before. Verify by bulk-adding a test task with a prefixed ID and confirming it appears correctly in the list.
 
-- [ ] **T118** — Update build history and logs display to handle prefixed short_ids
+- [x] **T118** — Update build history and logs display to handle prefixed short_ids
   - refs: D069
   - deps: T116
   - Two files still use the old unprefixed regex for reading .build-history/ log filenames and will silently skip prefixed log files like PUB-T001-some-task.md:
