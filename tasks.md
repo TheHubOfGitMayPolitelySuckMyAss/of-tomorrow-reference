@@ -279,7 +279,7 @@ Change `(\w+)` to `([\w-]+)` on line 230 so the regex matches both `T001` and `P
 Also audit the rest of loop.ts for any other places that assume unprefixed task IDs (e.g., worktree branch naming, log file creation, claimTask calls) and ensure they pass through the full prefixed ID.
 Verify: run the loop with a tasks.md containing PUB-T001. It should appear in findEligibleTasks output and attempt to spawn an agent.
 
-- [ ] **T122** — Fix getNextShortId and bulkCreate to handle prefixed short_ids in the database
+- [x] **T122** — Fix getNextShortId and bulkCreate to handle prefixed short_ids in the database
   - refs: D069
   - Four functions use `.slice(1)` to extract the numeric suffix from a short_id, assuming it starts with T or D followed immediately by digits. This breaks when prefixed IDs like PUB-T012 are in the database.
 1. src/app/tasks/actions.ts getNextShortId() (~line 469-471): `parseInt(lastId.slice(1), 10)` on "PUB-T012" produces NaN. Fix: use `lastId.match(/T(\d+)$/)` to extract the number from the end.
