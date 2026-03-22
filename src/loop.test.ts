@@ -77,6 +77,28 @@ describe("findEligibleTasks", () => {
     ];
     expect(findEligibleTasks(allBlocked)).toHaveLength(0);
   });
+
+  it("resolves prefixed deps correctly", () => {
+    const mixed = [
+      { shortId: "PUB-T001", name: "Prefixed done", completed: true, deps: [] },
+      { shortId: "T002", name: "Unprefixed", completed: false, deps: ["PUB-T001"] },
+      { shortId: "PUB-T003", name: "Prefixed blocked", completed: false, deps: ["PUB-T001", "T002"] },
+    ];
+    const eligible = findEligibleTasks(mixed);
+    const ids = eligible.map((t) => t.shortId);
+    expect(ids).toContain("T002");
+    expect(ids).not.toContain("PUB-T003"); // T002 not yet completed
+  });
+
+  it("finds eligible prefixed tasks with no deps", () => {
+    const tasks = [
+      { shortId: "LQ-T001", name: "Prefixed no deps", completed: false, deps: [] },
+      { shortId: "T002", name: "Unprefixed no deps", completed: false, deps: [] },
+    ];
+    const eligible = findEligibleTasks(tasks);
+    expect(eligible).toHaveLength(2);
+    expect(eligible.map((t) => t.shortId)).toEqual(["LQ-T001", "T002"]);
+  });
 });
 
 describe("parseTasksMd", () => {
@@ -141,6 +163,35 @@ describe("parseTasksMd", () => {
     const tasks = parseTasksMd();
     expect(tasks[0].deps).toEqual([]);
   });
+
+  it("parses prefixed short_ids (PUB-T001 format)", () => {
+    vi.mocked(readFileSync).mockReturnValue(
+      "- [ ] **PUB-T001** — Publish the thing\n  - deps: PUB-T000\n"
+    );
+    const tasks = parseTasksMd();
+    expect(tasks).toEqual([
+      { shortId: "PUB-T001", name: "Publish the thing", completed: false, deps: ["PUB-T000"] },
+    ]);
+  });
+
+  it("parses mixed prefixed and unprefixed tasks", () => {
+    vi.mocked(readFileSync).mockReturnValue(
+      [
+        "- [x] **T001** — Unprefixed done",
+        "- [ ] **PUB-T002** — Prefixed task",
+        "  - deps: T001",
+        "- [ ] **LQ-D003** — Another prefix",
+        "  - deps: T001, PUB-T002",
+      ].join("\n")
+    );
+    const tasks = parseTasksMd();
+    expect(tasks).toHaveLength(3);
+    expect(tasks[0].shortId).toBe("T001");
+    expect(tasks[1].shortId).toBe("PUB-T002");
+    expect(tasks[1].deps).toEqual(["T001"]);
+    expect(tasks[2].shortId).toBe("LQ-D003");
+    expect(tasks[2].deps).toEqual(["T001", "PUB-T002"]);
+  });
 });
 
 describe("computeSpawnPlan", () => {
@@ -203,6 +254,13 @@ describe("computeSpawnPlan", () => {
     const plan = computeSpawnPlan(eligible, 3, 5, 2, 1);
     expect(plan.toSpawn).toHaveLength(1);
     expect(plan.shouldContinue).toBe(false);
+  });
+
+  it("spawns prefixed tasks", () => {
+    const eligible = [task("PUB-T001"), task("LQ-T002"), task("T003")];
+    const plan = computeSpawnPlan(eligible, 0, 5, 999, 0);
+    expect(plan.toSpawn).toHaveLength(3);
+    expect(plan.toSpawn.map((t) => t.shortId)).toEqual(["PUB-T001", "LQ-T002", "T003"]);
   });
 });
 
@@ -273,6 +331,17 @@ describe("findLogFile", () => {
   it("ignores files that start with the short_id but don't have a dash", () => {
     vi.mocked(readdirSync).mockReturnValue(["T001notes.md"] as any);
     expect(findLogFile("/tmp/logs", "T001")).toBeNull();
+  });
+
+  it("finds a log file for a prefixed short_id", () => {
+    vi.mocked(readdirSync).mockReturnValue(["PUB-T001-publish-thing.md", "T002-other.md"] as any);
+    const result = findLogFile("/tmp/logs", "PUB-T001");
+    expect(result).toBe("/tmp/logs/PUB-T001-publish-thing.md");
+  });
+
+  it("does not match unprefixed file when looking for prefixed id", () => {
+    vi.mocked(readdirSync).mockReturnValue(["T001-build-thing.md"] as any);
+    expect(findLogFile("/tmp/logs", "PUB-T001")).toBeNull();
   });
 });
 

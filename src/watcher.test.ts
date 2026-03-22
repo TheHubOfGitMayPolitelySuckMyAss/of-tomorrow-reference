@@ -114,6 +114,22 @@ describe("watcher", () => {
       const status = getWorktreeStatus(wtPath, "T095", "task/t095");
       expect(status.branch).toBe("task/t095");
     });
+
+    it("detects success for prefixed task ID", () => {
+      const wtPath = createTempWorktree("PUB-T001", "**Result:** Success");
+      const status = getWorktreeStatus(wtPath, "pub-t001", "task/pub-t001");
+      expect(status.taskId).toBe("PUB-T001");
+      expect(status.result).toBe("success");
+      expect(status.logFile).toBe("PUB-T001-test.md");
+    });
+
+    it("returns in_progress for prefixed task with no log", () => {
+      const wtPath = createTempWorktree("LQ-D003");
+      const status = getWorktreeStatus(wtPath, "lq-d003", "task/lq-d003");
+      expect(status.taskId).toBe("LQ-D003");
+      expect(status.result).toBe("in_progress");
+      expect(status.branch).toBe("task/lq-d003");
+    });
   });
 
   describe("parseWorktreeList", () => {
@@ -197,6 +213,48 @@ describe("watcher", () => {
 
       const result = parseWorktreeList(output);
       expect(result[0].shortId).toBe("T042");
+    });
+
+    it("parses prefixed branch names like task/pub-t001", () => {
+      const output = [
+        "worktree /Users/dev/project/worktrees/pub-t001",
+        "HEAD abc123",
+        "branch refs/heads/task/pub-t001",
+        "",
+      ].join("\n");
+
+      const result = parseWorktreeList(output);
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual({
+        path: "/Users/dev/project/worktrees/pub-t001",
+        branch: "task/pub-t001",
+        shortId: "PUB-T001",
+      });
+    });
+
+    it("parses mixed prefixed and unprefixed worktrees", () => {
+      const output = [
+        "worktree /Users/dev/project",
+        "HEAD abc123",
+        "branch refs/heads/main",
+        "",
+        "worktree /Users/dev/project/worktrees/t053",
+        "HEAD def456",
+        "branch refs/heads/task/t053",
+        "",
+        "worktree /Users/dev/project/worktrees/pub-t001",
+        "HEAD ghi789",
+        "branch refs/heads/task/pub-t001",
+        "",
+        "worktree /Users/dev/project/worktrees/lq-d003",
+        "HEAD jkl012",
+        "branch refs/heads/task/lq-d003",
+        "",
+      ].join("\n");
+
+      const result = parseWorktreeList(output);
+      expect(result).toHaveLength(3);
+      expect(result.map((r) => r.shortId)).toEqual(["T053", "PUB-T001", "LQ-D003"]);
     });
   });
 
