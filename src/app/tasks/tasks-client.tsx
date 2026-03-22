@@ -154,14 +154,10 @@ export function TasksClient({
     };
   }, [supabaseUrl, supabaseKey, companyId, loadTasks]);
 
-  // Sort by T-number descending
+  // Sort by updated_at descending (most recently updated first)
   const sortedTasks = useMemo(() => {
     const copy = [...tasks];
-    copy.sort((a, b) => {
-      const aNum = parseInt(a.entity.short_id?.slice(1) ?? "0", 10);
-      const bNum = parseInt(b.entity.short_id?.slice(1) ?? "0", 10);
-      return bNum - aNum;
-    });
+    copy.sort((a, b) => b.entity.updated_at - a.entity.updated_at);
     return copy;
   }, [tasks]);
 

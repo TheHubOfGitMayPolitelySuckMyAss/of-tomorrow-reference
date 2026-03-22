@@ -101,14 +101,10 @@ export function DecisionsClient({
     };
   }, [supabaseUrl, supabaseKey, companyId, loadDecisions]);
 
-  // Sort by D-number descending
+  // Sort by updated_at descending (most recently updated first)
   const sortedDecisions = useMemo(() => {
     const copy = [...decisions];
-    copy.sort((a, b) => {
-      const aNum = parseInt(a.entity.short_id?.slice(1) ?? "0", 10);
-      const bNum = parseInt(b.entity.short_id?.slice(1) ?? "0", 10);
-      return bNum - aNum;
-    });
+    copy.sort((a, b) => b.entity.updated_at - a.entity.updated_at);
     return copy;
   }, [decisions]);
 
