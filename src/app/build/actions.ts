@@ -30,7 +30,7 @@ function parseResultStatus(
 }
 
 function parseLogContent(content: string): { title: string; attempts: LogAttempt[] } {
-  const titleMatch = content.match(/^#\s+T\d+\s+—\s+(.+)/m);
+  const titleMatch = content.match(/^#\s+(?:[A-Z]{2,5}-)?T\d+\s+—\s+(.+)/m);
   const title = titleMatch ? titleMatch[1].trim() : "";
 
   const attempts: LogAttempt[] = [];
@@ -74,7 +74,7 @@ export async function fetchBuildHistory(): Promise<TaskBuildLog[]> {
     const logs: TaskBuildLog[] = [];
 
     for (const file of files) {
-      const match = file.match(/^(T\d+)-(.+)\.md$/);
+      const match = file.match(/^((?:[A-Z]{2,5}-)?T\d+)-(.+)\.md$/);
       if (!match) continue;
 
       const shortId = match[1];

@@ -30,7 +30,7 @@ function parseResultStatus(
 
 function parseLogContent(content: string): { title: string; attempts: LogAttempt[] } {
   // Extract title from first line: # T042 — Build logs viewer page
-  const titleMatch = content.match(/^#\s+T\d+\s+—\s+(.+)/m);
+  const titleMatch = content.match(/^#\s+(?:[A-Z]{2,5}-)?T\d+\s+—\s+(.+)/m);
   const title = titleMatch ? titleMatch[1].trim() : "";
 
   const attempts: LogAttempt[] = [];
@@ -81,7 +81,7 @@ export async function GET(): Promise<NextResponse> {
     const logs: TaskLog[] = [];
 
     for (const file of files) {
-      const match = file.match(/^(T\d+)-(.+)\.md$/);
+      const match = file.match(/^((?:[A-Z]{2,5}-)?T\d+)-(.+)\.md$/);
       if (!match) continue;
 
       const shortId = match[1];
@@ -92,10 +92,10 @@ export async function GET(): Promise<NextResponse> {
       logs.push({ shortId, slug, title, attempts, raw: content });
     }
 
-    // Sort by T-number
+    // Sort by T-number (extract digits after the T, handling optional prefix like PUB-T001)
     logs.sort((a, b) => {
-      const aNum = parseInt(a.shortId.slice(1), 10);
-      const bNum = parseInt(b.shortId.slice(1), 10);
+      const aNum = parseInt(a.shortId.match(/T(\d+)$/)?.[1] ?? "0", 10);
+      const bNum = parseInt(b.shortId.match(/T(\d+)$/)?.[1] ?? "0", 10);
       return aNum - bNum;
     });
 
