@@ -242,7 +242,7 @@ Verification:
 3. src/sync/push.ts: Log filename regex (~line 166) change `/^(T\d+)-(.+)\.md$/` to `/^((?:[A-Z]+-)?T\d+)-(.+)\.md$/`.
 All existing unprefixed IDs must continue to work. Add tests for both prefixed and unprefixed ID parsing.
 
-- [ ] **T117** — Update bulk importer to pass through prefixed short_ids
+- [x] **T117** — Update bulk importer to pass through prefixed short_ids
   - refs: D069
   - deps: T116
   - The Bulk Add UI for tasks and decisions must accept prefixed short_ids (e.g., PUB-T001, LQ-D003) in the markdown input. The parser preview should display the prefix correctly. On import, the prefixed short_id from the markdown should be stored as-is rather than generating a new sequential number. If the markdown uses an unprefixed ID (T082), continue auto-assigning the next sequential number as before. Verify by bulk-adding a test task with a prefixed ID and confirming it appears correctly in the list.
