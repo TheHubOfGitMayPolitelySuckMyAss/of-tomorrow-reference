@@ -262,7 +262,7 @@ In src/app/decisions/decisions-client.tsx: same change — default sort by updat
 This supersedes the sort logic from T114 (which implemented D058). The column headers should still allow clicking to sort by other fields.
 Verify: newly added or updated tasks/decisions appear at the top of the list. Prefixed IDs (PUB-T001) intermix naturally with unprefixed IDs based on recency.
 
-- [ ] **T120** — Fix server-side sort order to use updated_at DESC in fetchTasks and fetchDecisions
+- [x] **T120** — Fix server-side sort order to use updated_at DESC in fetchTasks and fetchDecisions
   - refs: D070
   - deps: T119
   - T119 fixed the client-side sort but the server-side queries in actions.ts still order by short_id DESC. Since results are paginated server-side, the client only re-sorts the current page — meaning prefixed tasks (PUB-T001) never appear on page 1.
