@@ -272,6 +272,31 @@ In src/app/decisions/actions.ts: find the equivalent `.order("short_id", { ascen
 Do NOT change fetchTasksForSelect or fetchDecisionsForSelect — those dropdown lists should keep short_id ASC ordering for easy lookup.
 Verify: on localhost, the tasks page should show recently updated items first regardless of prefix. PUB-T001 items should intermix with T269-T271 by recency.
 
+- [ ] **T121** — Update loop.ts parseTasksMd regex to match prefixed short_ids
+  - refs: D069
+  - The build loop's parseTasksMd() in src/loop.ts (line 230) uses `/^- \[([ x])\] \*\*(\w+)\*\* — (.+)/` to parse tasks from tasks.md. The `\w+` capture group does not match hyphens, so prefixed IDs like `PUB-T001` are silently skipped and the loop reports "no eligible tasks."
+Change `(\w+)` to `([\w-]+)` on line 230 so the regex matches both `T001` and `PUB-T001`.
+Also audit the rest of loop.ts for any other places that assume unprefixed task IDs (e.g., worktree branch naming, log file creation, claimTask calls) and ensure they pass through the full prefixed ID.
+Verify: run the loop with a tasks.md containing PUB-T001. It should appear in findEligibleTasks output and attempt to spawn an agent.
+
+- [ ] **T122** — Fix getNextShortId and bulkCreate to handle prefixed short_ids in the database
+  - refs: D069
+  - Four functions use `.slice(1)` to extract the numeric suffix from a short_id, assuming it starts with T or D followed immediately by digits. This breaks when prefixed IDs like PUB-T012 are in the database.
+1. src/app/tasks/actions.ts getNextShortId() (~line 469-471): `parseInt(lastId.slice(1), 10)` on "PUB-T012" produces NaN. Fix: use `lastId.match(/T(\d+)$/)` to extract the number from the end.
+2. src/app/tasks/actions.ts bulkCreateTasks() (~line 605): `parseInt((await getNextShortId()).slice(1), 10)` — same issue, inherits from getNextShortId().
+3. src/app/decisions/actions.ts getNextDecisionShortId() (~line 269-271): identical `.slice(1)` bug for decision IDs. Fix with `lastId.match(/D(\d+)$/)`.
+4. src/app/decisions/actions.ts bulkCreateDecisions() (~line 318): same inheritance.
+Important: the `.order("short_id", { ascending: false })` query that feeds getNextShortId may return a prefixed ID as the "highest" short_id since PUB-T012 sorts after D999 but before T001 lexicographically. The query should filter to only unprefixed IDs or extract the max numeric suffix across all IDs. Safest fix: query with `.like("short_id", "T%")` for tasks and `.like("short_id", "D%")` for decisions to only consider unprefixed IDs when generating the next sequential number.
+Verify: with PUB-T012 in the database, adding a new unprefixed task via Add Task or Bulk Add should produce T272 (or whatever the next number is), not TNaN.
+
+- [ ] **T123** — Add prefixed short_id test coverage to loop.test.ts and watcher.test.ts
+  - refs: D069
+  - deps: T121
+  - Both test files only use unprefixed IDs (T001, T032, etc). Add test cases for prefixed IDs:
+In loop.test.ts: add tests for parseTasksMd with PUB-T001 format, findEligibleTasks with mixed prefixed/unprefixed deps, and computeSpawnPlan with prefixed tasks.
+In watcher.test.ts: add tests for parseWorktreeList with prefixed branch names like task/pub-t001, and taskId extraction producing PUB-T001.
+Ensure all existing tests still pass alongside the new ones.
+
 ---
 
 ## Phase 0 — Setup & Configuration
