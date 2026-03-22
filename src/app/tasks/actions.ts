@@ -460,15 +460,20 @@ async function getNextShortId(): Promise<string> {
     .select("short_id")
     .eq("project_id", config.project_id)
     .eq("template_id", TASK_TEMPLATE_ID)
-    .like("short_id", "T%")
-    .order("short_id", { ascending: false })
-    .limit(1);
+    .like("short_id", "T%");
 
   if (!data || data.length === 0) return "T001";
 
-  const lastId = (data[0] as unknown as { short_id: string | null }).short_id ?? "T000";
-  const num = parseInt(lastId.slice(1), 10) + 1;
-  return `T${String(num).padStart(3, "0")}`;
+  // Extract numeric suffix from each short_id and find the max
+  let maxNum = 0;
+  for (const row of data as unknown as { short_id: string | null }[]) {
+    const match = row.short_id?.match(/T(\d+)$/);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+  return `T${String(maxNum + 1).padStart(3, "0")}`;
 }
 
 /** Fetch lightweight task list for dependency multi-select. */
@@ -602,7 +607,9 @@ export async function bulkCreateTasks(
   const pid = projectId();
 
   // Get current highest short_id to assign sequential IDs for unprefixed tasks
-  let nextNum = parseInt((await getNextShortId()).slice(1), 10);
+  const nextShortId = await getNextShortId();
+  const nextMatch = nextShortId.match(/T(\d+)$/);
+  let nextNum = nextMatch ? parseInt(nextMatch[1], 10) : 1;
   const errors: string[] = [];
   let created = 0;
 

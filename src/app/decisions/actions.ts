@@ -260,15 +260,20 @@ async function getNextDecisionShortId(): Promise<string> {
     .select("short_id")
     .eq("project_id", config.project_id)
     .eq("template_id", DECISION_TEMPLATE_ID)
-    .like("short_id", "D%")
-    .order("short_id", { ascending: false })
-    .limit(1);
+    .like("short_id", "D%");
 
   if (!data || data.length === 0) return "D001";
 
-  const lastId = (data[0] as unknown as { short_id: string | null }).short_id ?? "D000";
-  const num = parseInt(lastId.slice(1), 10) + 1;
-  return `D${String(num).padStart(3, "0")}`;
+  // Extract numeric suffix from each short_id and find the max
+  let maxNum = 0;
+  for (const row of data as unknown as { short_id: string | null }[]) {
+    const match = row.short_id?.match(/D(\d+)$/);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+  return `D${String(maxNum + 1).padStart(3, "0")}`;
 }
 
 /** Create a single decision entity with contains edge from project. */
@@ -315,7 +320,9 @@ export async function bulkCreateDecisions(
   const { createEntity, createEdge } = await import("@/lib/supabase");
   const pid = projectId();
 
-  let nextNum = parseInt((await getNextDecisionShortId()).slice(1), 10);
+  const nextShortId = await getNextDecisionShortId();
+  const nextMatch = nextShortId.match(/D(\d+)$/);
+  let nextNum = nextMatch ? parseInt(nextMatch[1], 10) : 1;
   const errors: string[] = [];
   let created = 0;
 
