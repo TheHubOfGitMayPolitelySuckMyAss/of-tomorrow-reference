@@ -305,7 +305,7 @@ Ensure all existing tests still pass alongside the new ones.
 - [x] **T126** — Fix bare heading error messages showing empty identifier in bulk create
   - In tasks/actions.ts bulkCreateTasks lines 649 and 720, and decisions/actions.ts bulkCreateDecisions line 374, error messages use task.short_id which is empty string for bare headings. Use task.short_id || task.title as the identifier instead, matching what the decisions version already does at line 337.
 
-- [ ] **T127** — Fix decision parser guard regex to catch ID-only headings without trailing text
+- [x] **T127** — Fix decision parser guard regex to catch ID-only headings without trailing text
   - In parse-decisions.ts line 81, the guard regex /^(?:[A-Z]+-)?D\d+\s/ requires whitespace after the ID, so ### D001 (no em-dash) slips through and becomes a bare decision with statement D001. Change to /^(?:[A-Z]+-)?D\d+(\s|$)/ to match the task parser behavior at parse-tasks.ts line 57.
 
 ---
