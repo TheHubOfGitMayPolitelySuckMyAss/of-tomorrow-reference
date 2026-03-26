@@ -297,7 +297,7 @@ In loop.test.ts: add tests for parseTasksMd with PUB-T001 format, findEligibleTa
 In watcher.test.ts: add tests for parseWorktreeList with prefixed branch names like task/pub-t001, and taskId extraction producing PUB-T001.
 Ensure all existing tests still pass alongside the new ones.
 
-- [ ] **T124** — Implement bulk-add auto-numbering with prefix preservation
+- [x] **T124** — Implement bulk-add auto-numbering with prefix preservation
 
 ---
 
