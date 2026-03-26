@@ -378,7 +378,7 @@ export async function bulkCreateDecisions(
       created++;
     } catch (err) {
       errors.push(
-        `${decision.short_id}: ${err instanceof Error ? err.message : "Unknown error"}`
+        `${decision.short_id || decision.statement}: ${err instanceof Error ? err.message : "Unknown error"}`
       );
     }
   }

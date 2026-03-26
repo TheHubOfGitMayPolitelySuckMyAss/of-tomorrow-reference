@@ -652,7 +652,7 @@ export async function bulkCreateTasks(
   // Create each task
   for (const task of parsedTasks) {
     if (task.errors.length > 0) {
-      errors.push(`${task.short_id}: ${task.errors.join(", ")}`);
+      errors.push(`${task.short_id || task.title}: ${task.errors.join(", ")}`);
       continue;
     }
 
@@ -723,7 +723,7 @@ export async function bulkCreateTasks(
 
       created++;
     } catch (err) {
-      errors.push(`${task.short_id}: ${err instanceof Error ? err.message : "Unknown error"}`);
+      errors.push(`${task.short_id || task.title}: ${err instanceof Error ? err.message : "Unknown error"}`);
     }
   }
 
