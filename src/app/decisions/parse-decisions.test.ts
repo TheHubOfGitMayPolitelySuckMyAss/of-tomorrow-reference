@@ -11,6 +11,7 @@ describe("parseDecisionsMarkdown", () => {
     const decisions = parseDecisionsMarkdown(md);
     expect(decisions).toHaveLength(1);
     expect(decisions[0].short_id).toBe("D001");
+    expect(decisions[0].prefix).toBe("");
     expect(decisions[0].statement).toBe("Use Postgres");
     expect(decisions[0].errors).toEqual([]);
   });
@@ -24,6 +25,7 @@ describe("parseDecisionsMarkdown", () => {
     const decisions = parseDecisionsMarkdown(md);
     expect(decisions).toHaveLength(1);
     expect(decisions[0].short_id).toBe("PUB-D003");
+    expect(decisions[0].prefix).toBe("PUB-");
     expect(decisions[0].statement).toBe("Publish weekly");
     expect(decisions[0].errors).toEqual([]);
   });
@@ -37,6 +39,7 @@ describe("parseDecisionsMarkdown", () => {
     const decisions = parseDecisionsMarkdown(md);
     expect(decisions).toHaveLength(1);
     expect(decisions[0].short_id).toBe("LQ-D001");
+    expect(decisions[0].prefix).toBe("LQ-");
     expect(decisions[0].errors).toEqual([]);
   });
 
@@ -49,6 +52,7 @@ describe("parseDecisionsMarkdown", () => {
     const decisions = parseDecisionsMarkdown(md);
     expect(decisions).toHaveLength(1);
     expect(decisions[0].short_id).toBe("ABCDE-D100");
+    expect(decisions[0].prefix).toBe("ABCDE-");
     expect(decisions[0].errors).toEqual([]);
   });
 
@@ -87,8 +91,80 @@ describe("parseDecisionsMarkdown", () => {
     const decisions = parseDecisionsMarkdown(md);
     expect(decisions).toHaveLength(2);
     expect(decisions[0].short_id).toBe("D001");
+    expect(decisions[0].prefix).toBe("");
     expect(decisions[1].short_id).toBe("PUB-D002");
+    expect(decisions[1].prefix).toBe("PUB-");
     expect(decisions[0].errors).toEqual([]);
     expect(decisions[1].errors).toEqual([]);
+  });
+
+  it("parses bare heading without ID", () => {
+    const md = `### Use Postgres for everything
+
+**Rationale:** It's reliable and well-supported.
+
+---`;
+    const decisions = parseDecisionsMarkdown(md);
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0].short_id).toBe("");
+    expect(decisions[0].prefix).toBe("");
+    expect(decisions[0].statement).toBe("Use Postgres for everything");
+    expect(decisions[0].rationale).toBe("It's reliable and well-supported.");
+    expect(decisions[0].errors).toEqual([]);
+  });
+
+  it("parses bare heading with success criteria", () => {
+    const md = `### Dark theme by default
+
+**Rationale:** Better for developer experience.
+
+**Success Criteria:** All pages render in dark mode.
+
+---`;
+    const decisions = parseDecisionsMarkdown(md);
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0].statement).toBe("Dark theme by default");
+    expect(decisions[0].successCriteria).toBe("All pages render in dark mode.");
+    expect(decisions[0].errors).toEqual([]);
+  });
+
+  it("parses mix of bare headings and ID-bearing decisions", () => {
+    const md = `### Use TypeScript everywhere
+
+**Rationale:** Type safety.
+
+---
+
+### PUB-D001 — Weekly publishing cadence
+
+**Rationale:** Consistency builds audience.
+
+---
+
+### Keep it simple
+
+**Rationale:** Complexity kills projects.
+
+---`;
+    const decisions = parseDecisionsMarkdown(md);
+    expect(decisions).toHaveLength(3);
+    expect(decisions[0].short_id).toBe("");
+    expect(decisions[0].prefix).toBe("");
+    expect(decisions[0].statement).toBe("Use TypeScript everywhere");
+    expect(decisions[1].short_id).toBe("PUB-D001");
+    expect(decisions[1].prefix).toBe("PUB-");
+    expect(decisions[1].statement).toBe("Weekly publishing cadence");
+    expect(decisions[2].short_id).toBe("");
+    expect(decisions[2].prefix).toBe("");
+    expect(decisions[2].statement).toBe("Keep it simple");
+  });
+
+  it("flags missing rationale on bare heading", () => {
+    const md = `### No rationale provided
+
+---`;
+    const decisions = parseDecisionsMarkdown(md);
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0].errors).toContain("Missing rationale");
   });
 });

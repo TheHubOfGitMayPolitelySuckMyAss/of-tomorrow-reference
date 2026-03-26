@@ -21,13 +21,13 @@ interface BulkAddDecisionModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const PLACEHOLDER = `### D045 — Example decision statement
+const PLACEHOLDER = `### Example decision statement
 
 **Rationale:** Why this decision was made and what alternatives were considered.
 
 ---
 
-### D046 — Another decision
+### Another decision
 
 **Rationale:** The reasoning behind this decision.
 
@@ -79,7 +79,7 @@ export function BulkAddDecisionModal({ open, onOpenChange }: BulkAddDecisionModa
         <DialogHeader>
           <DialogTitle>Bulk Add Decisions</DialogTitle>
           <DialogDescription>
-            Paste decisions in the decisions.md markdown format. Unprefixed IDs get a new sequential D-number. Prefixed IDs (e.g. PUB-D001) are stored as-is.
+            Paste decisions in markdown format. IDs are auto-assigned (D-numbers are always sequential). Use a prefix like PUB- to namespace decisions. IDs in the input are ignored.
           </DialogDescription>
         </DialogHeader>
 
@@ -125,7 +125,7 @@ export function BulkAddDecisionModal({ open, onOpenChange }: BulkAddDecisionModa
                   >
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs text-muted-foreground">
-                        {decision.short_id}
+                        {decision.prefix ? `${decision.prefix}D(auto)` : "D(auto)"}
                       </span>
                       <span className="font-medium truncate">{decision.statement}</span>
                     </div>

@@ -449,20 +449,21 @@ export type { ParsedTask } from "./parse-tasks";
 const CONTAINS_TEMPLATE_ID = "etmpl_contains";
 const DECISION_TEMPLATE_ID = "tmpl_decision";
 
-/** Get the next available T-number short_id (unprefixed only). */
-async function getNextShortId(): Promise<string> {
+/** Get the next available T-number short_id, optionally scoped to a prefix. */
+async function getNextShortId(prefix?: string): Promise<string> {
   const client = getSupabaseClient();
   const config = getConfig();
 
-  // Filter to unprefixed IDs only — prefixed ones (e.g. PUB-T001) don't start with T
+  // Query for IDs matching the prefix pattern (e.g. "PUB-T%" or "T%")
+  const likePattern = prefix ? `${prefix}T%` : "T%";
   const { data } = await client
     .from("project_entities")
     .select("short_id")
     .eq("project_id", config.project_id)
     .eq("template_id", TASK_TEMPLATE_ID)
-    .like("short_id", "T%");
+    .like("short_id", likePattern);
 
-  if (!data || data.length === 0) return "T001";
+  if (!data || data.length === 0) return `${prefix || ""}T001`;
 
   // Extract numeric suffix from each short_id and find the max
   let maxNum = 0;
@@ -473,7 +474,7 @@ async function getNextShortId(): Promise<string> {
       if (n > maxNum) maxNum = n;
     }
   }
-  return `T${String(maxNum + 1).padStart(3, "0")}`;
+  return `${prefix || ""}T${String(maxNum + 1).padStart(3, "0")}`;
 }
 
 /** Fetch lightweight task list for dependency multi-select. */
@@ -606,15 +607,16 @@ export async function bulkCreateTasks(
   const client = getSupabaseClient();
   const pid = projectId();
 
-  // Get current highest short_id to assign sequential IDs for unprefixed tasks
-  const nextShortId = await getNextShortId();
-  const nextMatch = nextShortId.match(/T(\d+)$/);
-  let nextNum = nextMatch ? parseInt(nextMatch[1], 10) : 1;
+  // Collect unique prefixes to get the next available number for each
+  const prefixes = new Set(parsedTasks.map((t) => t.prefix));
+  const nextNums = new Map<string, number>();
+  for (const prefix of prefixes) {
+    const nextId = await getNextShortId(prefix || undefined);
+    const match = nextId.match(/T(\d+)$/);
+    nextNums.set(prefix, match ? parseInt(match[1], 10) : 1);
+  }
   const errors: string[] = [];
   let created = 0;
-
-  // Helper: prefixed short_ids (e.g. PUB-T001) are passed through as-is
-  const isPrefixed = (sid: string) => /^[A-Z]{2,5}-/.test(sid);
 
   // Collect all referenced short_ids (deps + refs) and resolve to entity IDs
   const allRefShortIds = new Set<string>();
@@ -649,10 +651,10 @@ export async function bulkCreateTasks(
     }
 
     try {
-      // Use prefixed short_id as-is; auto-assign sequential number for unprefixed
-      const shortId = isPrefixed(task.short_id)
-        ? task.short_id
-        : `T${String(nextNum++).padStart(3, "0")}`;
+      // Always auto-assign the numeric portion, preserving prefix if present
+      const num = nextNums.get(task.prefix)!;
+      nextNums.set(task.prefix, num + 1);
+      const shortId = `${task.prefix}T${String(num).padStart(3, "0")}`;
       const now = Date.now();
 
       const entity = await createEntity({

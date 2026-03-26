@@ -1,6 +1,7 @@
 /** Parsed task from markdown format. */
 export interface ParsedTask {
   short_id: string;
+  prefix: string;
   title: string;
   instructions: string;
   refs: string[];
@@ -23,7 +24,7 @@ export function parseTasksMarkdown(markdown: string): ParsedTask[] {
   }
 
   for (const line of lines) {
-    // Match task header: - [ ] **T075** — Title or - [x] **T075** — Title
+    // Match task header with ID: - [ ] **T075** — Title or - [ ] **PUB-T001** — Title
     const taskMatch = line.match(/^-\s+\[[ x]\]\s+\*\*((?:[A-Z]{2,5}-)?T\d+)\*\*\s+[—–-]\s+(.+)/);
     if (taskMatch) {
       finalizeCurrent();
@@ -38,7 +39,35 @@ export function parseTasksMarkdown(markdown: string): ParsedTask[] {
         errors.push("Missing title");
       }
 
-      current = { short_id: shortId, title, instructions: "", refs: [], deps: [], errors };
+      // Extract prefix (e.g. "PUB-" from "PUB-T001")
+      const prefixMatch = shortId.match(/^([A-Z]{2,5}-)/);
+      const prefix = prefixMatch ? prefixMatch[1] : "";
+
+      current = { short_id: shortId, prefix, title, instructions: "", refs: [], deps: [], errors };
+      instructionLines = [];
+      continue;
+    }
+
+    // Match bare task header (no ID): - [ ] **Title** — Description or - [ ] **Title**
+    const bareMatch = line.match(/^-\s+\[[ x]\]\s+\*\*([^*]+)\*\*(?:\s+[—–-]\s+(.+))?/);
+    if (bareMatch) {
+      finalizeCurrent();
+      // Check this isn't an ID we failed to match above (e.g. invalid prefix)
+      const boldText = bareMatch[1].trim();
+      if (/^(?:[A-Z]+-)?[TD]\d+$/.test(boldText)) {
+        // Looks like an ID that didn't match the stricter regex — skip
+        current = null;
+        instructionLines = [];
+        continue;
+      }
+
+      const title = bareMatch[2]?.trim() || boldText;
+      const errors: string[] = [];
+      if (!title) {
+        errors.push("Missing title");
+      }
+
+      current = { short_id: "", prefix: "", title, instructions: "", refs: [], deps: [], errors };
       instructionLines = [];
       continue;
     }

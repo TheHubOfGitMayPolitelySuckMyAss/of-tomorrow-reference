@@ -249,20 +249,21 @@ export type { ParsedDecision } from "./parse-decisions";
 
 // --- Creation actions ---
 
-/** Get the next available D-number short_id (unprefixed only). */
-async function getNextDecisionShortId(): Promise<string> {
+/** Get the next available D-number short_id, optionally scoped to a prefix. */
+async function getNextDecisionShortId(prefix?: string): Promise<string> {
   const client = getSupabaseClient();
   const config = getConfig();
 
-  // Filter to unprefixed IDs only — prefixed ones (e.g. PUB-D001) don't start with D
+  // Query for IDs matching the prefix pattern (e.g. "PUB-D%" or "D%")
+  const likePattern = prefix ? `${prefix}D%` : "D%";
   const { data } = await client
     .from("project_entities")
     .select("short_id")
     .eq("project_id", config.project_id)
     .eq("template_id", DECISION_TEMPLATE_ID)
-    .like("short_id", "D%");
+    .like("short_id", likePattern);
 
-  if (!data || data.length === 0) return "D001";
+  if (!data || data.length === 0) return `${prefix || ""}D001`;
 
   // Extract numeric suffix from each short_id and find the max
   let maxNum = 0;
@@ -273,7 +274,7 @@ async function getNextDecisionShortId(): Promise<string> {
       if (n > maxNum) maxNum = n;
     }
   }
-  return `D${String(maxNum + 1).padStart(3, "0")}`;
+  return `${prefix || ""}D${String(maxNum + 1).padStart(3, "0")}`;
 }
 
 /** Create a single decision entity with contains edge from project. */
@@ -320,26 +321,28 @@ export async function bulkCreateDecisions(
   const { createEntity, createEdge } = await import("@/lib/supabase");
   const pid = projectId();
 
-  const nextShortId = await getNextDecisionShortId();
-  const nextMatch = nextShortId.match(/D(\d+)$/);
-  let nextNum = nextMatch ? parseInt(nextMatch[1], 10) : 1;
+  // Collect unique prefixes to get the next available number for each
+  const prefixes = new Set(parsedDecisions.map((d) => d.prefix));
+  const nextNums = new Map<string, number>();
+  for (const prefix of prefixes) {
+    const nextId = await getNextDecisionShortId(prefix || undefined);
+    const match = nextId.match(/D(\d+)$/);
+    nextNums.set(prefix, match ? parseInt(match[1], 10) : 1);
+  }
   const errors: string[] = [];
   let created = 0;
 
-  // Helper: prefixed short_ids (e.g. PUB-D001) are passed through as-is
-  const isPrefixed = (sid: string) => /^[A-Z]{2,5}-/.test(sid);
-
   for (const decision of parsedDecisions) {
     if (decision.errors.length > 0) {
-      errors.push(`${decision.short_id}: ${decision.errors.join(", ")}`);
+      errors.push(`${decision.short_id || decision.statement}: ${decision.errors.join(", ")}`);
       continue;
     }
 
     try {
-      // Use prefixed short_id as-is; auto-assign sequential number for unprefixed
-      const shortId = isPrefixed(decision.short_id)
-        ? decision.short_id
-        : `D${String(nextNum++).padStart(3, "0")}`;
+      // Always auto-assign the numeric portion, preserving prefix if present
+      const num = nextNums.get(decision.prefix)!;
+      nextNums.set(decision.prefix, num + 1);
+      const shortId = `${decision.prefix}D${String(num).padStart(3, "0")}`;
       const now = Date.now();
 
       const entity = await createEntity({

@@ -21,13 +21,12 @@ interface BulkAddModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const PLACEHOLDER = `- [ ] **T082** — Example task title
+const PLACEHOLDER = `- [ ] **Example task title**
   - refs: D001, D002
   - deps: T073
   - Detailed instructions for the task go here.
 
-- [ ] **T083** — Another task
-  - deps: T082
+- [ ] **Another task**
   - More instructions here.`;
 
 export function BulkAddModal({ open, onOpenChange }: BulkAddModalProps) {
@@ -77,7 +76,7 @@ export function BulkAddModal({ open, onOpenChange }: BulkAddModalProps) {
         <DialogHeader>
           <DialogTitle>Bulk Add Tasks</DialogTitle>
           <DialogDescription>
-            Paste tasks in the tasks.md markdown format. Unprefixed IDs get a new sequential T-number. Prefixed IDs (e.g. PUB-T001) are stored as-is.
+            Paste tasks in markdown format. IDs are auto-assigned (T-numbers are always sequential). Use a prefix like PUB- to namespace tasks. IDs in the input are ignored.
           </DialogDescription>
         </DialogHeader>
 
@@ -123,7 +122,7 @@ export function BulkAddModal({ open, onOpenChange }: BulkAddModalProps) {
                   >
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs text-muted-foreground">
-                        {task.short_id}
+                        {task.prefix ? `${task.prefix}T(auto)` : "T(auto)"}
                       </span>
                       <span className="font-medium truncate">{task.title}</span>
                     </div>

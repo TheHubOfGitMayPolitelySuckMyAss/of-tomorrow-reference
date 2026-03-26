@@ -1,6 +1,7 @@
 /** Parsed decision from markdown format. */
 export interface ParsedDecision {
   short_id: string;
+  prefix: string;
   statement: string;
   rationale: string;
   successCriteria: string;
@@ -39,7 +40,7 @@ export function parseDecisionsMarkdown(markdown: string): ParsedDecision[] {
   }
 
   for (const line of lines) {
-    // Match decision heading: ### D001 — Statement text
+    // Match decision heading with ID: ### D001 — Statement or ### PUB-D001 — Statement
     const headingMatch = line.match(/^###\s+((?:[A-Z]{2,5}-)?D\d+)\s+[—–-]\s+(.+)/);
     if (headingMatch) {
       finalizeCurrent();
@@ -54,8 +55,47 @@ export function parseDecisionsMarkdown(markdown: string): ParsedDecision[] {
         errors.push("Missing statement");
       }
 
+      // Extract prefix (e.g. "PUB-" from "PUB-D001")
+      const prefixMatch = shortId.match(/^([A-Z]{2,5}-)/);
+      const prefix = prefixMatch ? prefixMatch[1] : "";
+
       current = {
         short_id: shortId,
+        prefix,
+        statement,
+        rationale: "",
+        successCriteria: "",
+        errors,
+      };
+      currentField = null;
+      fieldLines = [];
+      continue;
+    }
+
+    // Match bare decision heading (no ID): ### Statement text
+    const bareMatch = line.match(/^###\s+(.+)/);
+    if (bareMatch) {
+      finalizeCurrent();
+      const text = bareMatch[1].trim();
+      // Check this isn't an ID that didn't match the stricter regex
+      if (/^(?:[A-Z]+-)?D\d+\s/.test(text)) {
+        current = null;
+        currentField = null;
+        fieldLines = [];
+        continue;
+      }
+
+      // Could be "### Statement — more text" or just "### Statement"
+      const dashSplit = text.match(/^(.+?)\s+[—–-]\s+(.+)/);
+      const statement = dashSplit ? `${dashSplit[1]} — ${dashSplit[2]}`.trim() : text;
+      const errors: string[] = [];
+      if (!statement) {
+        errors.push("Missing statement");
+      }
+
+      current = {
+        short_id: "",
+        prefix: "",
         statement,
         rationale: "",
         successCriteria: "",
