@@ -299,7 +299,7 @@ Ensure all existing tests still pass alongside the new ones.
 
 - [x] **T124** — Implement bulk-add auto-numbering with prefix preservation
 
-- [ ] **T125** — Fix LIKE pattern in getNextShortId to exclude prefixed IDs starting with T or D
+- [x] **T125** — Fix LIKE pattern in getNextShortId to exclude prefixed IDs starting with T or D
   - In tasks/actions.ts getNextShortId() and decisions/actions.ts getNextDecisionShortId(), the unprefixed LIKE pattern T% (or D%) also matches prefixed IDs whose prefix starts with T or D (e.g. TR-T001). Add a NOT LIKE '%-%.' filter or equivalent to exclude prefixed IDs from the unprefixed count. This could cause number skipping in production.
 
 - [ ] **T126** — Fix bare heading error messages showing empty identifier in bulk create
