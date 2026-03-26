@@ -299,6 +299,15 @@ Ensure all existing tests still pass alongside the new ones.
 
 - [x] **T124** — Implement bulk-add auto-numbering with prefix preservation
 
+- [ ] **T125** — Fix LIKE pattern in getNextShortId to exclude prefixed IDs starting with T or D
+  - In tasks/actions.ts getNextShortId() and decisions/actions.ts getNextDecisionShortId(), the unprefixed LIKE pattern T% (or D%) also matches prefixed IDs whose prefix starts with T or D (e.g. TR-T001). Add a NOT LIKE '%-%.' filter or equivalent to exclude prefixed IDs from the unprefixed count. This could cause number skipping in production.
+
+- [ ] **T126** — Fix bare heading error messages showing empty identifier in bulk create
+  - In tasks/actions.ts bulkCreateTasks lines 649 and 720, and decisions/actions.ts bulkCreateDecisions line 374, error messages use task.short_id which is empty string for bare headings. Use task.short_id || task.title as the identifier instead, matching what the decisions version already does at line 337.
+
+- [ ] **T127** — Fix decision parser guard regex to catch ID-only headings without trailing text
+  - In parse-decisions.ts line 81, the guard regex /^(?:[A-Z]+-)?D\d+\s/ requires whitespace after the ID, so ### D001 (no em-dash) slips through and becomes a bare decision with statement D001. Change to /^(?:[A-Z]+-)?D\d+(\s|$)/ to match the task parser behavior at parse-tasks.ts line 57.
+
 ---
 
 ## Phase 0 — Setup & Configuration
