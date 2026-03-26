@@ -159,6 +159,26 @@ describe("parseDecisionsMarkdown", () => {
     expect(decisions[2].statement).toBe("Keep it simple");
   });
 
+  it("skips ID-only heading without trailing text (e.g. ### D001)", () => {
+    const md = `### D001
+
+**Rationale:** Should be skipped because D001 looks like an ID that failed the stricter regex.
+
+---`;
+    const decisions = parseDecisionsMarkdown(md);
+    expect(decisions).toHaveLength(0);
+  });
+
+  it("skips prefixed ID-only heading without trailing text (e.g. ### PUB-D001)", () => {
+    const md = `### PUB-D001
+
+**Rationale:** Should be skipped.
+
+---`;
+    const decisions = parseDecisionsMarkdown(md);
+    expect(decisions).toHaveLength(0);
+  });
+
   it("flags missing rationale on bare heading", () => {
     const md = `### No rationale provided
 

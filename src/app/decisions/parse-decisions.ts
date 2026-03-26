@@ -78,7 +78,7 @@ export function parseDecisionsMarkdown(markdown: string): ParsedDecision[] {
       finalizeCurrent();
       const text = bareMatch[1].trim();
       // Check this isn't an ID that didn't match the stricter regex
-      if (/^(?:[A-Z]+-)?D\d+\s/.test(text)) {
+      if (/^(?:[A-Z]+-)?D\d+(\s|$)/.test(text)) {
         current = null;
         currentField = null;
         fieldLines = [];
