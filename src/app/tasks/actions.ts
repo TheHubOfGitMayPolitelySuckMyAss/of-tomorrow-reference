@@ -455,13 +455,19 @@ async function getNextShortId(prefix?: string): Promise<string> {
   const config = getConfig();
 
   // Query for IDs matching the prefix pattern (e.g. "PUB-T%" or "T%")
+  // When unprefixed, exclude prefixed IDs (containing hyphens) that also match T%
+  // (e.g. "TR-T001" starts with T and would match "T%")
   const likePattern = prefix ? `${prefix}T%` : "T%";
-  const { data } = await client
+  let query = client
     .from("project_entities")
     .select("short_id")
     .eq("project_id", config.project_id)
     .eq("template_id", TASK_TEMPLATE_ID)
     .like("short_id", likePattern);
+  if (!prefix) {
+    query = query.not("short_id", "like", "%-%");
+  }
+  const { data } = await query;
 
   if (!data || data.length === 0) return `${prefix || ""}T001`;
 

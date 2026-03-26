@@ -255,13 +255,19 @@ async function getNextDecisionShortId(prefix?: string): Promise<string> {
   const config = getConfig();
 
   // Query for IDs matching the prefix pattern (e.g. "PUB-D%" or "D%")
+  // When unprefixed, exclude prefixed IDs (containing hyphens) that also match D%
+  // (e.g. "DR-D001" starts with D and would match "D%")
   const likePattern = prefix ? `${prefix}D%` : "D%";
-  const { data } = await client
+  let query = client
     .from("project_entities")
     .select("short_id")
     .eq("project_id", config.project_id)
     .eq("template_id", DECISION_TEMPLATE_ID)
     .like("short_id", likePattern);
+  if (!prefix) {
+    query = query.not("short_id", "like", "%-%");
+  }
+  const { data } = await query;
 
   if (!data || data.length === 0) return `${prefix || ""}D001`;
 
