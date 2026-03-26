@@ -409,3 +409,9 @@
 **Rationale:** With business-prefixed short_ids (e.g., PUB-T001), lexicographic sorting on short_id puts prefixed tasks after all unprefixed ones, making recently added items hard to find. Sorting by updated_at DESC matches the dashboard's Recent Activity behavior and surfaces the most relevant items first regardless of prefix or numbering scheme. This supersedes D058 (short_id DESC).
 
 ---
+
+### D071 — Bulk-add short IDs are always auto-numbered, preserving prefix
+
+**Rationale:** Currently bulk-add parsers require users to type full IDs like T001 or D001, but the number is discarded and auto-assigned anyway (only prefixed IDs like PUB-T001 are preserved). This creates confusion — Claude Chat and human users naturally write bare headings like ### Name or - [ ] **Title**. The fix: always auto-assign the numeric portion, but preserve any project prefix (PUB-, DR-, etc). This means - [ ] **PUB-T001** — Title becomes PUB-T003 (next available), and bare headings without IDs also get auto-assigned. Must be implemented consistently in both the app-builder and platform codebases.
+
+---
