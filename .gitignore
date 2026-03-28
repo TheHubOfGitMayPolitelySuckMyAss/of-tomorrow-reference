@@ -52,4 +52,4 @@ next-env.d.ts
 /.build-history/logs/watcher.log
 
 # Ephemeral PID state
-/.build-history/logs/processes.json
+/.build-history/logs/processes.json.build-history/logs/
